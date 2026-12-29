@@ -257,7 +257,7 @@ To add a global keyboard shortcut: **System Settings > Keyboard > Keyboard Short
 
 ### Safari
 
-Ships inside Yojam.app. Enable it in **Safari > Settings > Extensions**.
+Ships inside Yojam.app and needs Safari 18.4 or later. Enable it in **Safari > Settings > Extensions**.
 
 ### Chrome / Brave / Edge / Vivaldi / Arc
 
@@ -360,7 +360,7 @@ See the [privacy policy](https://yoj.am/privacy.html) for the data handled by ea
 - **Share Extension missing**: Can be enabled in System Settings > General > Login Items & Extensions > Sharing, or on macOS 14 in Privacy & Security > Extensions > Sharing. Versions before 1.4.0 do not appear here as the app was missing a declaration required by macOS, so update first.
 - **Links open slowly**: Enable *Debug Logging* in Preferences > Advanced and re-open the link, then check `~/Library/Logs/Yojam/yojam.log`. This includes the time the link was held by Yojam and the time taken by the browser to accept the link. Opening a link in a Chromium browser with a profile requires an additional browser process, adding roughly a tenth of a second, unless it is the only profile. While `yojam.log` does not include links, `decisions.jsonl` in the same directory includes hosts and paths, so check it before sharing.
 - **Browser extension button does nothing**: Go to Preferences > Integrations and click "Reinstall Browser Helpers" to rewrite native messaging manifests.
-- **Safari extension not showing**: Enable it in Safari > Settings > Extensions.
+- **Safari extension not showing**: It needs Safari 18.4 or later, because older versions only load web extensions from the Mac App Store. Enable it in Safari > Settings > Extensions.
 - **AirDropped link file opens in Finder instead**: Set Yojam as the default handler for `.webloc` from Preferences > Integrations.
 - **Pre-release settings missing**: This release stores all routing state in an App Group container. If you upgraded from a pre-release build, your old preferences in `~/Library/Preferences/com.yojam.app.plist` are not read. Reconfigure from Preferences.
 

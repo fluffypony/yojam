@@ -248,7 +248,7 @@ struct IntegrationsTab: View {
                     name: "Safari extension",
                     icon: "safari",
                     status: .unknown,
-                    detail: "Enable in Safari > Settings > Extensions",
+                    detail: "Enable in Safari > Settings > Extensions (Safari 18.4 or later)",
                     helpText: HelpText.Integrations.safariExtension,
                     action: ("Open Safari", { openSafariExtensionSettings() }),
                     isLast: false
