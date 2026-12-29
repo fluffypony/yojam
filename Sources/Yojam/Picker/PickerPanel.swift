@@ -28,24 +28,14 @@ final class PickerPanel: NSPanel {
         let usageCount = UserDefaults.standard.integer(forKey: "pickerUsageCount")
         UserDefaults.standard.set(usageCount + 1, forKey: "pickerUsageCount")
 
-        // Resolve effective layout
-        let layout = settingsStore.pickerLayout
-        let resolvedLayout: PickerLayout
-        if layout == .auto {
-            var useVertical = entries.count > settingsStore.verticalThreshold
-            if !useVertical {
-                let horizontalWidth = CGFloat(entries.count) * 48 - 8 + 24
-                let cursor = NSEvent.mouseLocation
-                if let screen = NSScreen.screens.first(where: { $0.frame.contains(cursor) }) ?? NSScreen.main {
-                    if horizontalWidth > screen.visibleFrame.width * 0.8 {
-                        useVertical = true
-                    }
-                }
-            }
-            resolvedLayout = useVertical ? .bigVertical : .bigHorizontal
-        } else {
-            resolvedLayout = layout
-        }
+        let pointer = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+        let metrics = PickerMetrics(
+            layout: PickerMetrics.resolve(
+                settingsStore.pickerLayout, count: entries.count,
+                verticalThreshold: settingsStore.verticalThreshold,
+                screenWidth: screen?.visibleFrame.width ?? .infinity),
+            count: entries.count)
 
         // Resolve direction override. SwiftUI's LayoutDirection only handles
         // LTR/RTL horizontal mirroring, so vertical top/bottom is implemented
@@ -88,7 +78,7 @@ final class PickerPanel: NSPanel {
         let contentView = PickerContentView(
             url: request.url, entries: displayEntries,
             selectedIndex: adjustedPreselection,
-            layout: resolvedLayout,
+            metrics: metrics,
             matchReason: request.matchReason,
             queue: queue,
             onSelect: { [weak self] entry in
@@ -131,78 +121,15 @@ final class PickerPanel: NSPanel {
         ])
         self.contentView = visualEffect
 
-        let size = Self.panelSize(for: resolvedLayout, entryCount: displayEntries.count)
+        let size = hosting.fittingSize
         self.setContentSize(size)
 
-        self.cursorTarget = Self.cursorTarget(
-            for: resolvedLayout, panelSize: size,
-            preselectedIndex: adjustedPreselection,
-            entryCount: displayEntries.count)
+        // The view measures from the top, the window from the bottom.
+        let preselected = metrics.center(ofPreselected: adjustedPreselection)
+        self.cursorTarget = NSPoint(x: preselected.x, y: size.height - preselected.y)
     }
 
     private var cursorTarget: NSPoint = .zero
-
-    // Footer: match reason badge + hint line + name + url + shortcut legend.
-    // Bumped to 120 to accommodate all lines without clipping.
-    private static let footerAllowance: CGFloat = 120
-
-    // MARK: - Layout Metrics
-
-    static func panelSize(for layout: PickerLayout, entryCount: Int) -> NSSize {
-        let count = CGFloat(entryCount)
-        let footer = footerAllowance
-        switch layout {
-        case .smallHorizontal:
-            // number(14) + gap(2) + icon(36) + gap(4) + label(14) = 70
-            return NSSize(
-                width: max(count * 48 - 6 + 24, 280),
-                height: 70 + footer)
-        case .bigHorizontal:
-            // number(14) + gap(2) + icon(56) + gap(4) + label(14) = 90
-            return NSSize(
-                width: count * 76 - 10 + 32,
-                height: 90 + footer)
-        case .smallVertical:
-            // 30px row height + 1px spacing
-            return NSSize(
-                width: 260,
-                height: min(count * 31 + footer, 440))
-        case .bigVertical:
-            // 48px row height + 2px spacing
-            return NSSize(
-                width: 240,
-                height: min(count * 50 + footer, 540))
-        case .auto:
-            return NSSize(width: 260, height: 100)
-        }
-    }
-
-    static func cursorTarget(
-        for layout: PickerLayout, panelSize: NSSize,
-        preselectedIndex: Int, entryCount: Int
-    ) -> NSPoint {
-        let idx = CGFloat(max(0, min(preselectedIndex, entryCount - 1)))
-        switch layout {
-        case .smallHorizontal:
-            // 12(pad) + 14(number) + 2(gap) + 18(icon center) = 46 from top
-            let yFromTop: CGFloat = 46
-            return NSPoint(x: 12 + idx * 42 + 18, y: panelSize.height - yFromTop)
-        case .bigHorizontal:
-            // 12(pad) + 14(number) + 2(gap) + 28(icon center) = 56 from top
-            let yFromTop: CGFloat = 56
-            return NSPoint(x: 16 + idx * 76 + 33, y: panelSize.height - yFromTop)
-        case .smallVertical:
-            // 12(pad) + idx * 31(row stride) + 15(row center)
-            let yFromTop = 12 + idx * 31 + 15
-            return NSPoint(x: panelSize.width / 2, y: panelSize.height - yFromTop)
-        case .bigVertical:
-            // 12(pad) + idx * 50(row stride) + 25(row center)
-            let yFromTop = 12 + idx * 50 + 25
-            return NSPoint(x: panelSize.width / 2, y: panelSize.height - yFromTop)
-        case .auto:
-            return NSPoint(x: panelSize.width / 2, y: panelSize.height / 2)
-        }
-    }
 
     func showAtCursor() {
         let origin = ScreenEdgeDetector.calculateOrigin(

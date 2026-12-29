@@ -5,17 +5,21 @@ struct PickerContentView: View {
     let url: URL
     let entries: [BrowserEntry]
     @State var selectedIndex: Int
-    let layout: PickerLayout
+    let metrics: PickerMetrics
     var matchReason: String?
     @ObservedObject var queue: PickerQueue
     let onSelect: (BrowserEntry) -> Void
     let onCopy: () -> Void
     let onDismiss: () -> Void
     @FocusState private var isFocused: Bool
+    /// Where the pointer was when the picker appeared or an arrow key moved the
+    /// selection. A browser can end up under a resting pointer, so only a
+    /// pointer that has moved selects one.
+    @State private var restingPointer = NSEvent.mouseLocation
     // P10: Capture usage count at init to avoid UserDefaults read in body
     private let showKeyboardLegend: Bool
 
-    init(url: URL, entries: [BrowserEntry], selectedIndex: Int, layout: PickerLayout,
+    init(url: URL, entries: [BrowserEntry], selectedIndex: Int, metrics: PickerMetrics,
          matchReason: String? = nil,
          queue: PickerQueue,
          onSelect: @escaping (BrowserEntry) -> Void,
@@ -23,24 +27,17 @@ struct PickerContentView: View {
          onDismiss: @escaping () -> Void) {
         self.url = url; self.entries = entries
         self._selectedIndex = State(initialValue: selectedIndex)
-        self.layout = layout; self.matchReason = matchReason
+        self.metrics = metrics; self.matchReason = matchReason
         self.queue = queue
         self.onSelect = onSelect; self.onCopy = onCopy; self.onDismiss = onDismiss
         self.showKeyboardLegend = UserDefaults.standard.integer(forKey: "pickerUsageCount") < 10
     }
 
     private static let selectionColor = Color.white.opacity(0.15)
-    private static let selectionBorder = Color.white.opacity(0.5)
 
     var body: some View {
         VStack(spacing: 6) {
-            switch layout {
-            case .smallHorizontal:  smallHorizontalLayout
-            case .bigHorizontal:    bigHorizontalLayout
-            case .smallVertical:    smallVerticalLayout
-            case .bigVertical:      bigVerticalLayout
-            case .auto:             bigHorizontalLayout
-            }
+            if metrics.layout.isVertical { list } else { row }
 
             // Match reason badge
             if let reason = matchReason {
@@ -89,7 +86,8 @@ struct PickerContentView: View {
                 .padding(.top, 2)
             }
         }
-        .padding(12)
+        .padding(PickerMetrics.padding)
+        .frame(width: metrics.width)
         .focusable()
         .focusEffectDisabled()
         .focused($isFocused)
@@ -109,164 +107,104 @@ struct PickerContentView: View {
             if press.modifiers.isEmpty,
                let digit = press.characters.first?.wholeNumberValue,
                digit >= 1 && digit <= 9 {
-                selectByNumber(digit - 1); return .handled
+                select(digit - 1); return .handled
             }
             return .ignored
         }
     }
 
-    // MARK: - Small Horizontal (icon strip with number badges)
+    // MARK: - Browsers
 
-    private var smallHorizontalLayout: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) {
-                index, entry in
-                VStack(spacing: 2) {
-                    if index < 9 {
-                        Text("\(index + 1)")
-                            .font(.system(size: 10).monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        Text(" ").font(.system(size: 10))
-                    }
-                    PickerIconView(
-                        entry: entry, isSelected: index == selectedIndex, size: 36
-                    )
-                    Text(entry.displayName)
-                        .font(.system(size: 9))
-                        .foregroundStyle(index == selectedIndex ? .primary : .secondary)
-                        .lineLimit(1)
-                        .frame(width: 42)
-                        .truncationMode(.tail)
-                }
-                .onTapGesture { selectedIndex = index; selectCurrent() }
-                .onHover { hovering in
-                    if hovering && selectedIndex != index { selectedIndex = index }
-                }
-
-                .accessibilityLabel(entry.fullDisplayName)
-                .accessibilityHint(index < 9 ? "Press \(index + 1) or Return to open" : "Press Return to open")
-            }
-        }
-    }
-
-    // MARK: - Big Horizontal (icon + label + number badge)
-
-    private var bigHorizontalLayout: some View {
-        HStack(spacing: 10) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) {
-                index, entry in
-                VStack(spacing: 2) {
-                    if index < 9 {
-                        Text("\(index + 1)")
-                            .font(.system(size: 10).monospacedDigit())
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        Text(" ").font(.system(size: 10))
-                    }
-                    VStack(spacing: 4) {
+    private var row: some View {
+        HStack(spacing: metrics.spacing) {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                item(index) {
+                    VStack(spacing: 2) {
+                        badge(index)
                         PickerIconView(
-                            entry: entry, isSelected: index == selectedIndex, size: 56
-                        )
+                            entry: entry, isSelected: index == selectedIndex,
+                            size: metrics.iconSize)
                         Text(entry.displayName)
-                            .font(.system(size: 10))
+                            .font(.system(size: metrics.isSmall ? 9 : 10))
                             .foregroundStyle(index == selectedIndex ? .primary : .secondary)
                             .lineLimit(1)
-                            .frame(width: 66)
+                            .padding(.top, metrics.isSmall ? 0 : 2)
                     }
+                    .frame(width: metrics.itemLength)
                 }
-                .onTapGesture { selectedIndex = index; selectCurrent() }
-                .onHover { hovering in
-                    if hovering && selectedIndex != index { selectedIndex = index }
-                }
-
-                .accessibilityLabel(entry.fullDisplayName)
-                .accessibilityHint(index < 9 ? "Press \(index + 1) or Return to open" : "Press Return to open")
             }
         }
     }
 
-    // MARK: - Small Vertical (compact list)
-
-    private var smallVerticalLayout: some View {
-        ScrollView {
-            VStack(spacing: 1) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) {
-                    index, entry in
-                    HStack(spacing: 6) {
-                        PickerIconView(
-                            entry: entry,
-                            isSelected: index == selectedIndex, size: 24)
-                        Text(entry.fullDisplayName)
-                            .font(.system(size: 12))
-                        Spacer()
-                        if index < 9 {
-                            Text("\(index + 1)")
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(.tertiary)
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: metrics.spacing) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        item(index) {
+                            HStack(spacing: metrics.isSmall ? 6 : 10) {
+                                PickerIconView(
+                                    entry: entry, isSelected: index == selectedIndex,
+                                    size: metrics.iconSize)
+                                Text(entry.fullDisplayName)
+                                    .font(.system(size: metrics.isSmall ? 12 : 13))
+                                    .lineLimit(1)
+                                Spacer()
+                                badge(index)
+                            }
+                            .padding(.horizontal, metrics.isSmall ? 6 : 8)
+                            .frame(height: metrics.itemLength)
+                            .background(
+                                RoundedRectangle(cornerRadius: metrics.isSmall ? 4 : 6)
+                                    .fill(index == selectedIndex ? Self.selectionColor : .clear)
+                            )
                         }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(index == selectedIndex
-                                  ? Self.selectionColor : .clear)
-                    )
-                    .onTapGesture { selectedIndex = index; selectCurrent() }
-                    .onHover { hovering in
-                        if hovering && selectedIndex != index { selectedIndex = index }
-                    }
-                    .accessibilityLabel(entry.fullDisplayName)
-                    .accessibilityHint(index < 9 ? "Press \(index + 1) or Return to open" : "Press Return to open")
                 }
             }
-        }.frame(maxHeight: 370)
+            .frame(height: metrics.listHeight)
+            .onAppear { scroll(proxy, anchor: .center) }
+            .onChange(of: selectedIndex) {
+                // The list must not move away under a pointer that selects.
+                if NSEvent.mouseLocation == restingPointer { scroll(proxy) }
+            }
+        }
     }
 
-    // MARK: - Big Vertical (spacious list)
+    private func scroll(_ proxy: ScrollViewProxy, anchor: UnitPoint? = nil) {
+        guard let entry = entries[safe: selectedIndex] else { return }
+        proxy.scrollTo(entry.id, anchor: anchor)
+    }
 
-    private var bigVerticalLayout: some View {
-        ScrollView {
-            VStack(spacing: 2) {
-                ForEach(Array(entries.enumerated()), id: \.element.id) {
-                    index, entry in
-                    HStack(spacing: 10) {
-                        PickerIconView(
-                            entry: entry,
-                            isSelected: index == selectedIndex, size: 40)
-                        Text(entry.fullDisplayName)
-                            .font(.system(size: 13))
-                        Spacer()
-                        if index < 9 {
-                            Text("\(index + 1)")
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(index == selectedIndex
-                                  ? Self.selectionColor : .clear)
-                    )
-                    .onTapGesture { selectedIndex = index; selectCurrent() }
-                    .onHover { hovering in
-                        if hovering && selectedIndex != index { selectedIndex = index }
-                    }
-                    .accessibilityLabel(entry.fullDisplayName)
-                    .accessibilityHint(index < 9 ? "Press \(index + 1) or Return to open" : "Press Return to open")
-                }
+    private func badge(_ index: Int) -> some View {
+        Text(index < 9 ? "\(index + 1)" : " ")
+            .font(.system(size: 10).monospacedDigit())
+            .foregroundStyle(.tertiary)
+    }
+
+    private func item(_ index: Int, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .contentShape(Rectangle())
+            .onTapGesture { select(index) }
+            .onContinuousHover { phase in
+                guard case .active = phase, selectedIndex != index,
+                      NSEvent.mouseLocation != restingPointer else { return }
+                selectedIndex = index
             }
-        }.frame(maxHeight: 470)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(entries[index].fullDisplayName)
+            .accessibilityHint(index < 9 ? "Press \(index + 1) or Return to open" : "Press Return to open")
+            .accessibilityAddTraits(index == selectedIndex ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { select(index) }
     }
 
     // MARK: - Navigation
 
     private func move(_ delta: Int) {
         let newIndex = selectedIndex + delta
-        if newIndex >= 0, newIndex < entries.count {
-            selectedIndex = newIndex
-        }
+        guard entries.indices.contains(newIndex) else { return }
+        restingPointer = NSEvent.mouseLocation
+        selectedIndex = newIndex
     }
 
     private func selectCurrent() {
@@ -274,10 +212,10 @@ struct PickerContentView: View {
         onSelect(entries[selectedIndex])
     }
 
-    private func selectByNumber(_ index: Int) {
-        if index < entries.count {
-            selectedIndex = index; selectCurrent()
-        }
+    private func select(_ index: Int) {
+        guard entries.indices.contains(index) else { return }
+        selectedIndex = index
+        selectCurrent()
     }
 }
 

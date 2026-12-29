@@ -267,7 +267,7 @@ struct GeneralTab: View {
                             Text("Vertical Threshold")
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(Theme.textPrimary)
-                            Text("Switch to vertical layout when this many browsers are shown.")
+                            Text("Switch to a vertical list for more browsers than this.")
                                 .font(.system(size: 11))
                                 .foregroundColor(Theme.textSecondary)
                         }
