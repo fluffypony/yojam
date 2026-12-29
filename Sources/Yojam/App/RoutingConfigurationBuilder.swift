@@ -60,6 +60,9 @@ final class RoutingConfigurationBuilder {
             lastUsedBrowserId: browserManager.lastUsedId(isEmail: false),
             lastUsedEmailClientId: browserManager.lastUsedId(isEmail: true),
             lastUsedPhoneClientId: browserManager.lastUsedPhoneId(),
+            shortlinkResolutionEnabled: settingsStore.shortlinkResolutionEnabled,
+            shortlinkResolutionHosts: settingsStore.shortlinkResolutionHosts,
+            shortlinkResolutionMode: settingsStore.shortlinkResolutionMode,
             currentMachineIdentifier: settingsStore.sharedStore.localMachineIdentifier
         )
     }

@@ -87,7 +87,7 @@ final class URLTesterTests: XCTestCase {
 
 @MainActor
 final class RoutingConfigurationBuilderTests: IsolatedSettingsTestCase {
-    func testBuildKeepsOnlyEnabledInstalledTargets() {
+    func testBuildKeepsOnlyEnabledInstalledTargetsAndPassesShortlinkSettings() {
         let store = makeSettingsStore()
         let browsers = BrowserManager(settingsStore: store)
         browsers.browsers = [
@@ -106,10 +106,13 @@ final class RoutingConfigurationBuilderTests: IsolatedSettingsTestCase {
             settingsStore: store, browserManager: browsers, ruleEngine: rules,
             routingSuggestionEngine: makeRoutingSuggestionEngine(),
             isInstalled: { $0 == "installed" })
+        store.shortlinkResolutionEnabled = true
 
         let configuration = builder.build()
 
         XCTAssertEqual(configuration.browsers.map(\.displayName), ["A"])
         XCTAssertEqual(configuration.rules.map(\.name), ["keep"])
+        XCTAssertTrue(configuration.shortlinkResolutionEnabled)
+        XCTAssertEqual(configuration.shortlinkResolutionHosts, store.shortlinkResolutionHosts)
     }
 }
