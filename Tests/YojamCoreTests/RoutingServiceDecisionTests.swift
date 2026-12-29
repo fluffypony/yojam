@@ -837,6 +837,37 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
         XCTAssertFalse(preview.isEmail)
     }
 
+    // MARK: - Rule targets that are unavailable
+
+    private func decideWithoutWorkProfile(ruleProfileId: String?) -> RouteDecision {
+        let personal = BrowserEntry(
+            bundleIdentifier: "com.google.Chrome", displayName: "Chrome",
+            profileId: "Default")
+        let rule = Rule(
+            name: "Work", matchType: .domain, pattern: "corp.example",
+            targetBundleId: "com.google.Chrome", targetAppName: "Chrome",
+            targetBrowserEntryId: UUID(), ruleProfileId: ruleProfileId)
+        return RoutingService.decide(
+            request: IncomingLinkRequest(
+                url: URL(string: "https://corp.example/")!, origin: .defaultHandler),
+            configuration: makeConfig(browsers: [personal], rules: [rule]))
+    }
+
+    func testRuleForADisabledOrRemovedEntryAsksInsteadOfUsingAnotherProfile() {
+        guard case .showPicker(_, _, _, _, let reason, let rule, _) =
+            decideWithoutWorkProfile(ruleProfileId: nil)
+        else { return XCTFail("Another profile must not open silently") }
+        XCTAssertEqual(rule?.name, "Work")
+        XCTAssertEqual(reason, "Matched rule: Work. Its browser entry is not available.")
+    }
+
+    func testRuleThatNamesItsProfileStillOpensWithoutItsEntry() {
+        guard case .openDirect(_, _, _, _, let rule) =
+            decideWithoutWorkProfile(ruleProfileId: "Profile 1")
+        else { return XCTFail("The rule's own profile decides where to open") }
+        XCTAssertEqual(rule?.ruleProfileId, "Profile 1")
+    }
+
     // MARK: - RoutingSnapshotLoader
 
     func testSnapshotLoaderReturnsConfigFromEmptyDefaults() {

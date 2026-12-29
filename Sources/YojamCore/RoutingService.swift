@@ -149,6 +149,27 @@ public enum RoutingService {
             let ruleLabel = rule.name.isEmpty ? rule.pattern : rule.name
             let reason = "Matched rule: \(ruleLabel)"
 
+            // The rule names a browser entry that is disabled or gone. Another
+            // entry of the same app can be another profile, so ask. A rule
+            // that names its own profile still says where to open.
+            if let entryId = rule.targetBrowserEntryId,
+               rule.ruleProfileId == nil,
+               matchedEntry?.id != entryId {
+                let entries = pickerEntries(
+                    isMailto: isMailto, isTel: false, configuration: configuration)
+                if !entries.isEmpty {
+                    let preselected = resolveDefaultIndex(
+                        entries: entries, url: processedURL,
+                        kind: linkKind(isMailto: isMailto, isTel: false),
+                        configuration: configuration)
+                    return .showPicker(
+                        entries: entries, preselectedIndex: preselected,
+                        finalURL: processedURL, isEmail: isMailto,
+                        reason: "\(reason). Its browser entry is not available.",
+                        matchedRule: rule)
+                }
+            }
+
             // For rule targets not in the browser list (e.g. Zoom, Slack, Maps),
             // synthesize a minimal BrowserEntry so the decision can carry
             // the target's bundle ID through to the executor.
