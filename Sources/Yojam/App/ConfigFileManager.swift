@@ -105,7 +105,7 @@ final class ConfigFileManager {
             // One canonical write migrates 1.2.0 mirrors away from local
             // installation timestamps. Byte comparison keeps this a no-op
             // once every writer is using the portable representation.
-            if importExistingConfig() { writeConfig() }
+            if importExistingConfig(isEdit: storedDigest != nil) { writeConfig() }
         } else {
             keepCopyOfUnidentifiedFile()
         }
@@ -168,7 +168,7 @@ final class ConfigFileManager {
            FileManager.default.fileExists(atPath: configPath.path) {
             // Preserve invalid or partially downloaded content instead of
             // replacing it with this Mac's current settings.
-            if importExistingConfig() {
+            if importExistingConfig(isEdit: false) {
                 writeConfig()
             }
         } else {
@@ -177,15 +177,14 @@ final class ConfigFileManager {
         startWatching()
     }
 
-    @discardableResult
-    private func importExistingConfig() -> Bool {
+    private func importExistingConfig(isEdit: Bool) -> Bool {
         guard let data = try? Data(contentsOf: configPath), !data.isEmpty else {
             return false
         }
         do {
             isApplyingExternalChange = true
             defer { isApplyingExternalChange = false }
-            try settingsStore.importConfigMirrorJSON(data)
+            try settingsStore.importConfigMirrorJSON(data, isEdit: isEdit)
             lastObservedData = data
             onImport?()
             YojamLogger.shared.log("ConfigFileManager: imported config from \(configPath.lastPathComponent)")
@@ -310,7 +309,7 @@ final class ConfigFileManager {
             pendingWrite = nil
             isApplyingExternalChange = true
             defer { isApplyingExternalChange = false }
-            try settingsStore.importConfigMirrorJSON(data)
+            try settingsStore.importConfigMirrorJSON(data, isEdit: true)
             lastObservedData = data
             onImport?()
             YojamLogger.shared.log("ConfigFileManager: imported external edit from \(configPath.lastPathComponent)")

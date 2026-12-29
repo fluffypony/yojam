@@ -757,7 +757,9 @@ final class SettingsStore: ObservableObject {
         try applyImport(imported)
     }
 
-    func importConfigMirrorJSON(_ data: Data) throws {
+    /// `isEdit` says that the file is known to have changed since Yojam last
+    /// wrote or read it.
+    func importConfigMirrorJSON(_ data: Data, isEdit: Bool = false) throws {
         var imported = try JSONDecoder().decode(SettingsExport.self, from: data)
         guard imported.isCompleteConfigMirror else {
             throw DecodingError.dataCorrupted(
@@ -785,7 +787,37 @@ final class SettingsStore: ObservableObject {
             in: imported.emailClients, local: loadEmailClients())
         imported.phoneClients = preservingLocalBrowserState(
             in: imported.phoneClients, local: loadPhoneClients())
+        if isEdit {
+            func dated(_ entries: [BrowserEntry], _ current: [BrowserEntry]) -> [BrowserEntry] {
+                Self.datingEdits(
+                    \.lastModifiedAt, in: entries.positionedByListOrder(),
+                    since: current.positionedByListOrder())
+            }
+            imported.browsers = dated(imported.browsers, loadBrowsers())
+            imported.emailClients = dated(imported.emailClients, loadEmailClients())
+            imported.phoneClients = dated(imported.phoneClients, loadPhoneClients())
+            imported.rules = Self.datingEdits(
+                \.lastModifiedAt, in: imported.rules, since: loadRules())
+            imported.globalRewriteRules = Self.datingEdits(
+                \.lastModifiedAt, in: imported.globalRewriteRules, since: loadGlobalRewriteRules())
+        }
         try applyImport(imported)
+    }
+
+    /// A hand edit leaves the date of an item as it was. Date it like a change
+    /// in the app, or iCloud brings the earlier state back from another Mac.
+    private static func datingEdits<Item: Identifiable & Equatable>(
+        _ date: WritableKeyPath<Item, Date?>, in edited: [Item], since current: [Item]
+    ) -> [Item] {
+        let now = Date()
+        let current = Dictionary(current.map { ($0.id, $0) }) { first, _ in first }
+        return edited.map { item in
+            guard let before = current[item.id], before != item,
+                  before[keyPath: date] == item[keyPath: date] else { return item }
+            var item = item
+            item[keyPath: date] = now
+            return item
+        }
     }
 
     /// Preserve state that describes this Mac, not the shared configuration.

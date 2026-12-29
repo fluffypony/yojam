@@ -427,13 +427,15 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         sync.browserManager = browsers
         sync.ruleEngine = engine
         sync.startSync()
-        makeConfigFileManager(settingsStore: store, onImport: {
+        let manager = makeConfigFileManager(settingsStore: store, onImport: {
             browsers.emailClients = store.loadEmailClients()
             engine.reloadRules()
-        }).start()
-        try await Task.sleep(for: .seconds(3.6))
+        })
+        manager.start()
+        try await Task.sleep(for: .seconds(4))
 
-        let file = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        let file = try JSONDecoder().decode(
+            SettingsExport.self, from: Data(contentsOf: manager.configPath))
         let pushed = try JSONDecoder().decode(
             [ICloudBrowserSyncRecord].self, from: XCTUnwrap(cloud.data(forKey: "sync_emailClients")))
         for clients in [browsers.emailClients, file.emailClients, pushed.map(\.browser)] {
@@ -444,6 +446,65 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
             XCTAssertEqual(
                 RuleOrdering.sorted(list).prefix(4).map(\.name), ["F", "1", "2", zoom.name])
         }
+    }
+
+    /// A hand edit has no date of its own. Another Mac that still has the
+    /// earlier state must not win against it.
+    @MainActor
+    func testAHandEditWinsOverTheEarlierStateInICloud() async throws {
+        let store = makeSettingsStore()
+        store.iCloudSyncEnabled = true
+        func client(_ name: String, _ position: Int, seen: TimeInterval) -> BrowserEntry {
+            BrowserEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000\(position)")!,
+                         bundleIdentifier: "com.example.\(name)", displayName: name,
+                         position: position, lastSeenAt: Date(timeIntervalSince1970: seen))
+        }
+        store.saveBrowsers([])
+        store.savePhoneClients([])
+        store.saveEmailClients([client("mail", 0, seen: 100), client("outlook", 1, seen: 100)])
+        let rule = Rule(name: "before", matchType: .domain, pattern: "a.example",
+                        targetBundleId: "com.example.mail", targetAppName: "Mail")
+        store.saveRules([rule])
+        let cloud = MemoryCloudStore()
+        cloud.values["sync_browsers"] = try JSONEncoder().encode([ICloudBrowserSyncRecord]())
+        cloud.values["sync_emailClients"] = try JSONEncoder().encode(
+            [client("mail", 0, seen: 200), client("outlook", 1, seen: 200)]
+                .map(ICloudBrowserSyncRecord.init(browser:)))
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("custom.json")
+        store.configFilePath = path.path
+        makeConfigFileManager(settingsStore: store).start()
+
+        // The user puts Outlook first and switches Mail off while Yojam is closed.
+        var edited = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        edited.emailClients.reverse()
+        edited.emailClients[1].enabled = false
+        let index = try XCTUnwrap(edited.rules.firstIndex { $0.id == rule.id })
+        edited.rules[index].name = "after"
+        try JSONEncoder().encode(edited).write(to: path)
+        let browsers = BrowserManager(settingsStore: store)
+        let sync = ICloudSyncManager(settingsStore: store, kvStore: cloud)
+        defer { sync.stopSync() }
+        sync.browserManager = browsers
+        sync.startSync()
+        let manager = makeConfigFileManager(settingsStore: store, onImport: {
+            browsers.emailClients = store.loadEmailClients()
+        })
+        manager.start()
+        try await Task.sleep(for: .seconds(4))
+
+        let file = try JSONDecoder().decode(
+            SettingsExport.self, from: Data(contentsOf: manager.configPath))
+        let pushed = try JSONDecoder().decode(
+            [ICloudBrowserSyncRecord].self, from: XCTUnwrap(cloud.data(forKey: "sync_emailClients")))
+        for clients in [browsers.emailClients, file.emailClients, pushed.map(\.browser)] {
+            XCTAssertEqual(clients.map(\.displayName), ["outlook", "mail"])
+            XCTAssertEqual(clients.map(\.enabled), [true, false])
+        }
+        // Only what the user changed counts as changed.
+        let rules = store.loadRules()
+        XCTAssertNotNil(rules.first { $0.name == "after" }?.lastModifiedAt)
+        XCTAssertNil(rules.first { $0.id == BuiltInRules.all[0].id }?.lastModifiedAt)
     }
 
     /// `null` is not an empty list.
