@@ -109,7 +109,7 @@ private final class LockedURLResult: @unchecked Sendable {
 // MARK: - Request / Response Types
 
 struct HostRequest: Decodable {
-    let action: String    // "route" | "returned" | "preview"
+    let action: String    // "route" | "automatic" | "returned" | "preview"
     let url: String
     let source: String?
     let modifiers: [String]?
@@ -129,7 +129,7 @@ struct HostResponse: Encodable {
 
 while let req = readMessage() {
     switch req.action {
-    case "route", "returned":
+    case "route", "automatic", "returned":
         guard let targetURL = URL(string: req.url),
               let scheme = targetURL.scheme?.lowercased(),
               ["http", "https", "mailto", "tel"].contains(scheme),
@@ -147,7 +147,7 @@ while let req = readMessage() {
             pick: req.forcePicker ?? false,
             privateWindow: req.forcePrivate ?? false,
             container: req.container,
-            auto: isReturn ? "returned" : nil
+            auto: ["automatic": "1", "returned": "returned"][req.action]
         ) {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/open")

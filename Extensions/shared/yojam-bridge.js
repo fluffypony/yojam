@@ -85,6 +85,27 @@ export async function sendToYojam(targetURL, sourceSentinel, container) {
 }
 
 /**
+ * Give Yojam a link that a tab of Firefox has begun to load. The tab loads the page
+ * as well, and Yojam ignores the link if it has just opened it there.
+ * @param {string} targetURL - The URL to route.
+ * @param {string} sourceSentinel - The source app sentinel identifier.
+ * @param {number} tabId - The tab that loads the link.
+ */
+export async function routeFromTab(targetURL, sourceSentinel, tabId) {
+  const response = await chrome.runtime.sendNativeMessage("org.yojam.host", {
+    action: "automatic",
+    url: targetURL,
+    source: sourceSentinel,
+  }).catch(() => null);
+  // The host of a release before 1.4.0 refuses this action. Its "route" action would
+  // take the link, but change each "+" in it.
+  if (response?.ok) return;
+  // Only the second choice: if the page arrives at the same moment and moves the
+  // tab to another process, Firefox drops this load.
+  await chrome.tabs.update(tabId, { url: `${buildYojamURL(targetURL, sourceSentinel)}&auto=1` });
+}
+
+/**
  * Report a link that was just given to Yojam and now loads in another tab. Only
  * Yojam knows whether it opened that tab. If it did not, the user did, and Yojam
  * routes the link. The host of a release before 1.4.0 refuses this action, and

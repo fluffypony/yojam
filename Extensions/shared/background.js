@@ -1,4 +1,6 @@
-import { sendToYojam, buildYojamURL, previewInYojam, reportReturn } from "./yojam-bridge.js";
+import {
+  sendToYojam, buildYojamURL, previewInYojam, reportReturn, routeFromTab,
+} from "./yojam-bridge.js";
 
 // Detect browser type for sentinel selection
 function getSourceSentinel() {
@@ -157,10 +159,8 @@ async function routeNavigation({ frameId, tabId, url }) {
   if (isGecko) loading[tabId] = { url, link, expires: now + LOADING_MS };
   saveState();
   if (!route) return;
-  // In Gecko the tab loads the page as well. The app ignores the link if it has
-  // just opened it there.
-  const yojamURL = buildYojamURL(url, getSourceSentinel()) + (isGecko ? "&auto=1" : "");
-  await chrome.tabs.update(tabId, { url: yojamURL });
+  if (isGecko) await routeFromTab(url, getSourceSentinel(), tabId);
+  else await chrome.tabs.update(tabId, { url: buildYojamURL(url, getSourceSentinel()) });
 }
 
 // One navigation can be reported twice: by a process switch, or by both the

@@ -8,8 +8,8 @@ import Foundation
 /// yojam://open?url=<percent-encoded>           // alias for route
 /// yojam://settings                             // open Preferences window
 /// ```
-/// Always Route in the Firefox extension adds `auto=1`. The native messaging host
-/// adds `auto=returned` to a link that Yojam may have opened in Firefox.
+/// `auto=1` marks a link that Always Route in Firefox sends, and `auto=returned` one
+/// that Yojam may have opened there.
 public enum YojamCommand: Sendable {
     case route(IncomingLinkRequest)
     case openSettings

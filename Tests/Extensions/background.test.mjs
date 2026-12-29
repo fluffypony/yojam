@@ -3,7 +3,8 @@ import { afterEach, beforeEach, test } from "node:test";
 
 const event = () => ({ listeners: [], addListener(listener) { this.listeners.push(listener); } });
 let resolveSettings;
-let navigations;
+let navigations; // what a tab or the native host opens
+let currentTab; // the tab whose event the extension handles
 let returned; // links that the extension reports as possibly opened by Yojam
 let sequence = 0;
 
@@ -20,6 +21,7 @@ beforeEach(() => {
       onStartup: event(), onInstalled: event(), onMessage: event(),
       sendNativeMessage: async (_host, { action, url }) => {
         if (action === "returned") returned.push(url);
+        else navigations.push({ id: currentTab, action, url: `yojam://route?${new URLSearchParams({ url })}` });
         return { ok: true };
       } },
     storage: { local: { get: () => settings }, onChanged: event() },
@@ -168,8 +170,10 @@ test("container APIs keep Orion interception without Firefox manifest metadata",
   assert.deepEqual(navigations, [{ id: 5, url: "chrome-extension://test/container-error.html" }]);
 });
 
-const route = (navigate, tabId, url = "https://example.com/work") =>
-  navigate({ frameId: 0, tabId, url });
+const route = (navigate, tabId, url = "https://example.com/work") => {
+  currentTab = tabId;
+  return navigate({ frameId: 0, tabId, url });
+};
 // Like the browser, it hands out copies.
 const storageArea = (data = {}) => ({
   data,
@@ -217,6 +221,7 @@ async function play(t, events, restart = async () => {}) {
   for (const [seconds, tabId, name, url] of events) {
     if (name === "restart") { await restart(); continue; }
     now = seconds;
+    currentTab = tabId;
     for (const listener of chrome.webNavigation[names[name]].listeners) {
       await listener({ frameId: 0, tabId, url });
     }
@@ -333,15 +338,31 @@ test("the pause after a link does not grow with every page", async t => {
   ]), [[1, page], [2, pages[1]]]);
 });
 
-test("only Firefox says that the tab loads the link as well", async () => {
-  for (const [runtime, auto] of [[FIREFOX, "1"], [ORION, null]]) {
+test("Always Route in Firefox asks the native host first, then the tab", async () => {
+  // Firefox can drop a yojam:// load when the page arrives at the same moment.
+  const link = "https://example.com/search?q=red+shoes";
+  const host = chrome.runtime.sendNativeMessage;
+  const noHost = async () => { throw new Error("no such host"); };
+  // A release before 1.4.0. Its "route" action changes the "+".
+  const oldHost = async (_host, { action }) => ({ ok: false, error: `Unknown action: ${action}` });
+  for (const [runtime, sendNativeMessage, action, auto] of [
+    [FIREFOX, host, "automatic", null], // the host adds "auto"
+    [FIREFOX, noHost, undefined, "1"],
+    [FIREFOX, oldHost, undefined, "1"],
+    [ORION, host, undefined, null],
+  ]) {
     browser.runtime = runtime;
+    chrome.runtime.sendNativeMessage = sendNativeMessage;
     navigations = [];
     chrome.webNavigation.onBeforeNavigate = event();
     const navigate = await loadWorker();
     resolveSettings({ alwaysRoute: true });
-    await route(navigate, 1);
-    assert.equal(new URL(navigations[0].url).searchParams.get("auto"), auto);
+    await route(navigate, 1, link);
+    assert.equal(navigations.length, 1);
+    assert.equal(navigations[0].action, action);
+    const query = new URL(navigations[0].url).searchParams;
+    assert.equal(query.get("url"), link);
+    assert.equal(query.get("auto"), auto);
   }
 });
 
