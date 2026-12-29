@@ -54,10 +54,15 @@ final class ClipboardMonitor {
               let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme),
               let host = url.host else { return }
-        let domain = host.lowercased()
-        if settingsStore.suppressedClipboardDomains.contains(where: {
-            domain == $0 || domain.hasSuffix(".\($0)")
-        }) { return }
+        if Self.isSuppressed(host: host, by: settingsStore.suppressedClipboardDomains) { return }
         onURLDetected(url)
+    }
+
+    static func isSuppressed(host: String, by domains: [String]) -> Bool {
+        let host = host.lowercased()
+        return domains.contains {
+            let domain = $0.lowercased()
+            return host == domain || host.hasSuffix(".\(domain)")
+        }
     }
 }
