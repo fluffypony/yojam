@@ -13,10 +13,14 @@ class IsolatedSettingsTestCase: XCTestCase {
     }
 
     @MainActor
-    func makeSettingsStore(updateLoginItem: @escaping (Bool) throws -> Void = { _ in }) -> SettingsStore {
+    func makeSettingsStore(
+        updateLoginItem: @escaping (Bool) throws -> Void = { _ in },
+        loginItemIsEnabled: @escaping () -> Bool = { false }
+    ) -> SettingsStore {
         SettingsStore(defaults: UserDefaults(suiteName: appSuiteName)!,
                       defaultsDomainName: appSuiteName, sharedStore: makeSharedStore(),
-                      updateLoginItem: updateLoginItem)
+                      updateLoginItem: updateLoginItem,
+                      loginItemIsEnabled: loginItemIsEnabled)
     }
 
     @MainActor

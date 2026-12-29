@@ -80,6 +80,7 @@ final class SettingsStore: ObservableObject {
     let sharedStore: SharedRoutingStore
     private var sharedDefaults: UserDefaults { sharedStore.defaults }
     private var isRevertingLaunchAtLogin = false
+    private let loginItemIsEnabled: () -> Bool
     private var isCanonicalisingShortlinkHosts = false
 
     private enum Keys {
@@ -178,7 +179,7 @@ final class SettingsStore: ObservableObject {
             } catch {
                 YojamLogger.shared.log("SMAppService \(launchAtLogin ? "register" : "unregister") failed: \(error)")
                 isRevertingLaunchAtLogin = true
-                launchAtLogin = !launchAtLogin
+                launchAtLogin = oldValue
                 isRevertingLaunchAtLogin = false
             }
         }
@@ -387,12 +388,16 @@ final class SettingsStore: ObservableObject {
             } else {
                 try SMAppService.mainApp.unregister()
             }
+        },
+        loginItemIsEnabled: @escaping () -> Bool = {
+            SMAppService.mainApp.status == .enabled
         }
     ) {
         self.defaults = defaults
         self.defaultsDomainName = defaultsDomainName
         self.sharedStore = sharedStore
         self.updateLoginItem = updateLoginItem
+        self.loginItemIsEnabled = loginItemIsEnabled
         // App-only defaults
         let d = defaults
         d.register(defaults: [
@@ -480,6 +485,18 @@ final class SettingsStore: ObservableObject {
         self.shortlinkResolutionMode = ShortlinkResolutionMode(rawValue: s.string(
             forKey: SharedRoutingStore.Keys.shortlinkResolutionMode) ?? "")
             ?? .exactHostHTTPAndHTTPS
+    }
+
+    /// Show what macOS will really do: the user can remove the login item in
+    /// System Settings. Registers and unregisters nothing.
+    func refreshLaunchAtLogin() {
+        let enabled = loginItemIsEnabled()
+        guard enabled != launchAtLogin else { return }
+        isRevertingLaunchAtLogin = true
+        launchAtLogin = enabled
+        isRevertingLaunchAtLogin = false
+        defaults.set(enabled, forKey: Keys.launchAtLogin)
+        configMirrorDataDidChange.send()
     }
 
     // MARK: - User-deleted built-in rules tracking

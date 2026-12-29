@@ -45,7 +45,15 @@ struct GeneralTab: View {
             }
         }
         .background(Theme.bgApp)
-        .onAppear { isDefault = DefaultBrowserManager.isDefaultBrowser }
+        .onAppear {
+            isDefault = DefaultBrowserManager.isDefaultBrowser
+            settingsStore.refreshLaunchAtLogin()
+        }
+        // The user may have changed the login item in System Settings.
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didBecomeActiveNotification)) { _ in
+            settingsStore.refreshLaunchAtLogin()
+        }
     }
 
     // MARK: - Startup
