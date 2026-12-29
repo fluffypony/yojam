@@ -102,16 +102,33 @@ final class ConfigFileManager {
             // Settings can have moved on since the last write (iCloud,
             // detection, a quit before the write), so the file is stale.
             writeConfig()
-        } else if isUsingCustomPath || storedDigest != nil, importExistingConfig() {
-            // Someone edited the file while Yojam was closed. Without a digest
-            // the default file can also be an older mirror, so it is left alone.
+        } else if isUsingCustomPath || storedDigest != nil {
+            // Someone edited the file while Yojam was closed.
             //
             // One canonical write migrates 1.2.0 mirrors away from local
             // installation timestamps. Byte comparison keeps this a no-op
             // once every writer is using the portable representation.
-            writeConfig()
+            if importExistingConfig() { writeConfig() }
+        } else {
+            keepCopyOfUnidentifiedFile()
         }
         startWatching()
+    }
+
+    /// Releases up to 1.3.1 stored no digest and did not import the default file
+    /// at launch. It can be their last mirror or hold an edit that they ignored,
+    /// so it is not imported, and a copy stays when the next write replaces it.
+    /// Remove once upgrades from 1.3.1 or earlier are no longer supported.
+    private func keepCopyOfUnidentifiedFile() {
+        let copy = fallbackConfigPath.deletingLastPathComponent()
+            .appendingPathComponent("config-before-1.4.0.json")
+        guard !FileManager.default.fileExists(atPath: copy.path) else { return }
+        do {
+            try Data(contentsOf: configPath).write(to: copy, options: .atomic)
+        } catch {
+            YojamLogger.shared.log(
+                "ConfigFileManager: cannot copy the config file: \(error.localizedDescription)")
+        }
     }
 
     private func holdsOwnText() -> Bool {

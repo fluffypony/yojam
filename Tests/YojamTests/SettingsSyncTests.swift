@@ -328,7 +328,7 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
 
     /// The first launch after an update from 1.3.1, which stored no digest.
     @MainActor
-    func testStartupLeavesADefaultFileOfUnknownOriginAlone() throws {
+    func testStartupKeepsACopyOfADefaultFileOfUnknownOrigin() throws {
         let store = makeSettingsStore()
         store.verticalThreshold = 12
         try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
@@ -337,10 +337,16 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         try older.write(to: path)
 
         store.verticalThreshold = 13
-        makeConfigFileManager(settingsStore: store).start()
+        let manager = makeConfigFileManager(settingsStore: store)
+        manager.start()
 
         XCTAssertEqual(store.verticalThreshold, 13)
         XCTAssertEqual(try Data(contentsOf: path), older)
+
+        manager.writeConfig()
+        XCTAssertNotEqual(try Data(contentsOf: path), older)
+        let copy = configDirectory.appendingPathComponent("config-before-1.4.0.json")
+        XCTAssertEqual(try Data(contentsOf: copy), older)
     }
 
     /// A config file can be older than the cloud copy. Importing it at launch
