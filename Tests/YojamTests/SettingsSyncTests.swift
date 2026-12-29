@@ -1,0 +1,43 @@
+import XCTest
+@testable import Yojam
+import YojamCore
+
+private final class MemoryCloudStore: CloudKeyValueStore {
+    var values: [String: Any] = [:]
+    @discardableResult func synchronize() -> Bool { true }
+    func data(forKey key: String) -> Data? { values[key] as? Data }
+    func array(forKey key: String) -> [Any]? { values[key] as? [Any] }
+    func string(forKey key: String) -> String? { values[key] as? String }
+    func object(forKey key: String) -> Any? { values[key] }
+    func longLong(forKey key: String) -> Int64 { Int64(values[key] as? Int ?? 0) }
+    func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
+    func double(forKey key: String) -> Double { values[key] as? Double ?? 0 }
+    func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+final class SettingsSyncTests: IsolatedSettingsTestCase {
+    /// `@Published` notifies before the value changes, so a subscriber can
+    /// start sync while the setting still reads false.
+    @MainActor
+    func testFirstPushMergesCloudWhenStartedBeforeSyncReadsEnabled() throws {
+        let cloud = MemoryCloudStore()
+        cloud.values["sync_browsers"] = try JSONEncoder().encode([
+            ICloudBrowserSyncRecord(browser: BrowserEntry(
+                bundleIdentifier: "com.example.cloud", displayName: "Cloud"))
+        ])
+        let store = makeSettingsStore()
+        store.saveBrowsers([BrowserEntry(bundleIdentifier: "com.example.local", displayName: "Local")])
+        let manager = ICloudSyncManager(settingsStore: store, kvStore: cloud)
+        defer { manager.stopSync() }
+        manager.startSync()
+
+        store.iCloudSyncEnabled = true
+        manager.pushToCloud()
+
+        XCTAssertEqual(Set(store.loadBrowsers().map(\.displayName)), ["Cloud", "Local"])
+        let pushed = try JSONDecoder().decode(
+            [ICloudBrowserSyncRecord].self,
+            from: XCTUnwrap(cloud.data(forKey: "sync_browsers")))
+        XCTAssertTrue(pushed.contains { $0.browser.displayName == "Cloud" })
+    }
+}

@@ -334,10 +334,25 @@ struct ICloudCompatibilitySidecar: Codable, Equatable {
     }
 }
 
+/// The part of `NSUbiquitousKeyValueStore` that sync uses.
+protocol CloudKeyValueStore: AnyObject {
+    @discardableResult func synchronize() -> Bool
+    func data(forKey key: String) -> Data?
+    func array(forKey key: String) -> [Any]?
+    func string(forKey key: String) -> String?
+    func object(forKey key: String) -> Any?
+    func longLong(forKey key: String) -> Int64
+    func bool(forKey key: String) -> Bool
+    func double(forKey key: String) -> Double
+    func set(_ value: Any?, forKey key: String)
+}
+
+extension NSUbiquitousKeyValueStore: CloudKeyValueStore {}
+
 @MainActor
 final class ICloudSyncManager {
     private let settingsStore: SettingsStore
-    private let kvStore = NSUbiquitousKeyValueStore.default
+    private let kvStore: any CloudKeyValueStore
     private var observer: NSObjectProtocol?
     private var cancellable: AnyCancellable?
     private var lastPullTime: Date = .distantPast
@@ -347,12 +362,19 @@ final class ICloudSyncManager {
     private var pushRescheduled = false
     private var lastPushedHash: Int = 0 // P6: Skip push when payload unchanged
     private var hasReceivedRemoteData = false // B-ICLOUD: Track if we've seen remote data
+    private var hasMergedCloud = false
 
     // §4: Live references for updating in-memory state after remote changes
     weak var browserManager: BrowserManager?
     weak var ruleEngine: RuleEngine?
 
-    init(settingsStore: SettingsStore) { self.settingsStore = settingsStore }
+    init(
+        settingsStore: SettingsStore,
+        kvStore: any CloudKeyValueStore = NSUbiquitousKeyValueStore.default
+    ) {
+        self.settingsStore = settingsStore
+        self.kvStore = kvStore
+    }
 
     func startSync() {
         // 1. Subscribe to remote changes first
@@ -412,6 +434,9 @@ final class ICloudSyncManager {
 
     func pushToCloud() {
         guard settingsStore.iCloudSyncEnabled else { return }
+
+        // A push replaces the cloud lists, so it must follow at least one merge.
+        if !hasMergedCloud { handleRemoteChange() }
 
         // §6: Instead of dropping the push, reschedule it after the suppression window
         let timeSincePull = Date().timeIntervalSince(lastPullTime)
@@ -575,6 +600,7 @@ final class ICloudSyncManager {
     private func handleRemoteChange() {
         guard settingsStore.iCloudSyncEnabled else { return }
         lastPullTime = Date()
+        hasMergedCloud = true
         isApplyingRemoteChange = true
         defer { isApplyingRemoteChange = false }
 

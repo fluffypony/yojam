@@ -227,7 +227,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { self?.clipboardMonitor?.stop(); self?.clipboardMonitor = nil }
         }.store(in: &cancellables)
 
-        settingsStore.$iCloudSyncEnabled.dropFirst().sink { [weak self] enabled in
+        // @Published notifies before the value changes. Sync reads the setting
+        // when it starts, so deliver on the next run loop turn.
+        settingsStore.$iCloudSyncEnabled.dropFirst().receive(on: RunLoop.main).sink { [weak self] enabled in
             guard let self else { return }
             if enabled {
                 self.iCloudSyncManager = ICloudSyncManager(settingsStore: self.settingsStore)
