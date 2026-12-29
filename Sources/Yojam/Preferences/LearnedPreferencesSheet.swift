@@ -25,6 +25,19 @@ struct LearnedPreferencesSheet: View {
         let count: Int
     }
 
+    enum Promotion: Equatable {
+        case available, added, unavailable
+    }
+
+    static func promotion(domain: String, entry: RowEntry, rules: [Rule]) -> Promotion {
+        guard !entry.bundleId.isEmpty else { return .unavailable }
+        let exists = rules.contains {
+            $0.matchType == .domain && $0.pattern == domain
+                && $0.targetBrowserEntryId?.uuidString == entry.entryId
+        }
+        return exists ? .added : .available
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -101,7 +114,12 @@ struct LearnedPreferencesSheet: View {
             }
             Spacer()
             if let top = row.entries.first {
-                ThemeButton("Promote to Rule") {
+                let promotion = Self.promotion(
+                    domain: row.domain, entry: top, rules: ruleEngine.rules)
+                ThemeButton(
+                    promotion == .added ? "Rule Added" : "Promote to Rule",
+                    help: promotion == .unavailable ? "This browser is no longer in your list" : nil
+                ) {
                     let template = routingSuggestionEngine.makeRuleTemplate(
                         domain: row.domain,
                         entryId: top.entryId,
@@ -109,6 +127,8 @@ struct LearnedPreferencesSheet: View {
                         targetAppName: top.displayName)
                     ruleEngine.addRule(template)
                 }
+                .disabled(promotion != .available)
+                .opacity(promotion == .available ? 1 : 0.5)
             }
             ThemeIconButton(systemName: "trash", isDanger: true) {
                 routingSuggestionEngine.removePreference(for: row.domain)

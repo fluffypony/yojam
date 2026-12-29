@@ -87,6 +87,7 @@ final class RoutingSuggestionEngine: ObservableObject {
             pattern: domain,
             targetBundleId: targetBundleId,
             targetAppName: targetAppName,
+            targetBrowserEntryId: UUID(uuidString: entryId),
             isBuiltIn: false,
             priority: 50,
             metadata: ["source": "learnedPreference"])
