@@ -254,4 +254,23 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(Set(variants.map(\.displayName)), ["Chrome", "Chrome clean"])
         XCTAssertTrue(variants.contains { $0.id == local.id })
     }
+
+    /// Custom apps handle no URL scheme, so handler discovery never sees them.
+    @MainActor
+    func testReinstalledCustomAppIsFoundAgain() {
+        let store = makeSettingsStore()
+        store.saveBrowsers([BrowserEntry(
+            bundleIdentifier: "com.example.custom", displayName: "Custom",
+            source: .manual, isInstalled: false, customLaunchArgs: "$URL")])
+        store.saveEmailClients([BrowserEntry(
+            bundleIdentifier: "com.example.gone", displayName: "Gone", isInstalled: false)])
+        store.savePhoneClients([])
+        let manager = BrowserManager(settingsStore: store)
+
+        let restored = manager.restoreReinstalledApps { $0 == "com.example.custom" }
+
+        XCTAssertEqual(restored, ["com.example.custom"])
+        XCTAssertEqual(store.loadBrowsers().map(\.isInstalled), [true])
+        XCTAssertEqual(store.loadEmailClients().map(\.isInstalled), [false])
+    }
 }

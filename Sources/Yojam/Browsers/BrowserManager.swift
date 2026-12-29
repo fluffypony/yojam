@@ -461,6 +461,36 @@ final class BrowserManager: ObservableObject {
         }
     }
 
+    /// Marks entries installed again once Launch Services can resolve their app.
+    /// Returns the bundle IDs that came back.
+    func restoreReinstalledApps(
+        isInstalled: (String) -> Bool = {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        }
+    ) -> Set<String> {
+        let missing = (browsers + emailClients + phoneClients)
+            .filter { !$0.isInstalled && !$0.bundleIdentifier.hasPrefix("/") }
+        let restored = Set(missing.map(\.bundleIdentifier)).filter(isInstalled)
+        guard !restored.isEmpty else { return [] }
+
+        func restoring(_ entries: [BrowserEntry]) -> [BrowserEntry] {
+            entries.map { entry in
+                guard restored.contains(entry.bundleIdentifier) else { return entry }
+                var copy = entry
+                copy.isInstalled = true
+                copy.lastSeenAt = Date()
+                return copy
+            }
+        }
+        for bundleId in restored { iconResolver.invalidateCache(for: bundleId) }
+        let (newBrowsers, newEmail, newPhone) = (
+            restoring(browsers), restoring(emailClients), restoring(phoneClients))
+        if newBrowsers != browsers { browsers = newBrowsers; save() }
+        if newEmail != emailClients { emailClients = newEmail; saveEmailClients() }
+        if newPhone != phoneClients { phoneClients = newPhone; savePhoneClients() }
+        return restored
+    }
+
     @discardableResult
     func handleAppRemoved(bundleId: String) -> Bool {
         // Update all matching browser entries

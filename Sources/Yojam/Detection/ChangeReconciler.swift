@@ -124,6 +124,12 @@ final class ChangeReconciler {
             browserManager.savePhoneClients()
         }
 
+        // Custom apps are not URL handlers, so the loops above never find them.
+        // Track them again, or a second removal would go unnoticed.
+        let restored = browserManager.restoreReinstalledApps()
+        knownBrowserIds.formUnion(restored)
+        currentIds.formUnion(restored)
+
         // §9: Verify actual existence before removing — retain manual path-based entries
         // P11: Defer the LSCopyDefault/urlForApplication IPC to a background task
         // for non-path bundle IDs, then apply results on main actor.
