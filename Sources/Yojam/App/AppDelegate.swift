@@ -1223,14 +1223,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             YojamLogger.shared.log("No enabled browser available. Cannot open URL.")
             return
         }
-        var processedURL = url
-        processedURL = urlRewriter.applyBrowserRewrites(
-            to: processedURL, browser: first)
-        if first.stripUTMParams {
-            processedURL = utmStripper.strip(processedURL)
-        } else if settingsStore.globalUTMStrippingEnabled {
-            processedURL = utmStripper.strip(processedURL)
-        }
+        let processedURL = Self.defaultBrowserURL(
+            target: url,
+            browser: first,
+            routingEnabled: settingsStore.isEnabled,
+            globalUTMStrippingEnabled: settingsStore.globalUTMStrippingEnabled,
+            applyBrowserRewrites: { [urlRewriter = self.urlRewriter] target, browser in
+                urlRewriter.applyBrowserRewrites(to: target, browser: browser)
+            },
+            stripUTM: { [utmStripper = self.utmStripper] target in
+                utmStripper.strip(target)
+            })
         openURL(
             processedURL, withAppAt: appURL,
             profile: first.profileId,
@@ -1239,6 +1242,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             userDataDirectory: first.userDataDirectory,
             customLaunchArgs: first.customLaunchArgs,
             openAsNewInstance: first.openAsNewInstance)
+    }
+
+    /// The URL for the fallback browser. A disabled Yojam changes nothing.
+    nonisolated static func defaultBrowserURL(
+        target: URL,
+        browser: BrowserEntry,
+        routingEnabled: Bool,
+        globalUTMStrippingEnabled: Bool,
+        applyBrowserRewrites: (URL, BrowserEntry) -> URL,
+        stripUTM: (URL) -> URL
+    ) -> URL {
+        pickerSelectionURL(
+            target: target,
+            browser: browser,
+            isEmail: false,
+            bypassTransformations: !routingEnabled,
+            globalUTMStrippingEnabled: globalUTMStrippingEnabled,
+            applyBrowserRewrites: applyBrowserRewrites,
+            stripUTM: stripUTM)
     }
 
     private func openWithSystemPhoneHandler(_ url: URL) {
