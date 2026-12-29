@@ -76,7 +76,7 @@ public enum RoutingService {
 
         // Global UTM stripping is web-only.
         if configuration.globalUTMStrippingEnabled && !isMailto && !isTel {
-            processedURL = stripUTM(processedURL, parameters: configuration.utmStripParameters)
+            processedURL = URLTrackerStripper.strip(processedURL, parameters: configuration.utmStripParameters)
         }
         // Forced browser from yojam:// browser= parameter. Phone links stay in
         // the phone-client flow even if a stale browser override is present.
@@ -87,7 +87,7 @@ public enum RoutingService {
            }) {
             var finalURL = applyRewrites(entry.rewriteRules.filter(\.enabled), to: processedURL)
             if entry.stripUTMParams || configuration.globalUTMStrippingEnabled {
-                finalURL = stripUTM(finalURL, parameters: configuration.utmStripParameters)
+                finalURL = URLTrackerStripper.strip(finalURL, parameters: configuration.utmStripParameters)
             }
             let priv = request.forcePrivateWindow || entry.openInPrivateWindow
             return .openDirect(browser: entry, finalURL: finalURL, privateWindow: priv,
@@ -133,12 +133,12 @@ public enum RoutingService {
 
             let matchedEntry = matchedBrowserEntry(for: rule, in: configuration.browsers)
             if !isTel && rule.stripUTMParams {
-                processedURL = stripUTM(processedURL, parameters: configuration.utmStripParameters)
+                processedURL = URLTrackerStripper.strip(processedURL, parameters: configuration.utmStripParameters)
             } else if !exactFinickyAction,
                       !isTel,
                       let entry = matchedEntry,
                       entry.stripUTMParams {
-                processedURL = stripUTM(processedURL, parameters: configuration.utmStripParameters)
+                processedURL = URLTrackerStripper.strip(processedURL, parameters: configuration.utmStripParameters)
             }
 
             let ruleLabel = rule.name.isEmpty ? rule.pattern : rule.name
@@ -216,7 +216,7 @@ public enum RoutingService {
                }) {
                 var finalURL = applyRewrites(entry.rewriteRules.filter(\.enabled), to: processedURL)
                 if entry.stripUTMParams || configuration.globalUTMStrippingEnabled {
-                    finalURL = stripUTM(finalURL, parameters: configuration.utmStripParameters)
+                    finalURL = URLTrackerStripper.strip(finalURL, parameters: configuration.utmStripParameters)
                 }
                 let priv = request.forcePrivateWindow || entry.openInPrivateWindow
                 return .openDirect(browser: entry, finalURL: finalURL, privateWindow: priv,
@@ -397,15 +397,6 @@ public enum RoutingService {
 
     private static func normalize(_ url: URL, as mode: URLNormalizationMode) -> URL {
         URL(string: mode.normalize(url.absoluteString)) ?? url
-    }
-
-    private static func stripUTM(_ url: URL, parameters: Set<String>) -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              let queryItems = components.queryItems, !queryItems.isEmpty else { return url }
-        let filtered = queryItems.filter { !parameters.contains($0.name.lowercased()) }
-        guard filtered.count < queryItems.count else { return url }
-        components.queryItems = filtered.isEmpty ? nil : filtered
-        return components.url ?? url
     }
 
     // MARK: - Default Selection

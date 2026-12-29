@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import YojamCore
 
 @MainActor
 final class UTMStripper {
@@ -27,12 +28,6 @@ final class UTMStripper {
     }
 
     func strip(_ url: URL) -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true) else {
-            // R3: Log when URLComponents fails so users can diagnose
-            YojamLogger.shared.log("UTMStripper: URLComponents failed for \(YojamLogger.sanitize(url))")
-            return url
-        }
-        guard let queryItems = components.queryItems, !queryItems.isEmpty else { return url }
         let parametersToStrip: Set<String>
         if let cached = cachedStripSet {
             parametersToStrip = cached
@@ -41,9 +36,6 @@ final class UTMStripper {
             cachedStripSet = built
             parametersToStrip = built
         }
-        let filteredItems = queryItems.filter { !parametersToStrip.contains($0.name.lowercased()) }
-        guard filteredItems.count < queryItems.count else { return url }
-        components.queryItems = filteredItems.isEmpty ? nil : filteredItems
-        return components.url ?? url
+        return URLTrackerStripper.strip(url, parameters: parametersToStrip)
     }
 }
