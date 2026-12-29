@@ -27,6 +27,7 @@ final class BrowserManager: ObservableObject {
 
     /// Releases up to 1.3.1 reordered email and phone clients without updating
     /// `position`, which sync sorts by. The stored order is the one the user saw.
+    /// Remove once upgrades from 1.3.1 or earlier are no longer supported.
     private func repairClientPositions() {
         let email = Self.positioned(emailClients)
         if email != emailClients { emailClients = email; saveEmailClients() }
