@@ -410,6 +410,28 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         }
     }
 
+    /// `null` is not an empty list.
+    @MainActor
+    func testNullInAHandEditErasesNothing() throws {
+        let store = makeSettingsStore()
+        store.saveRules([Rule(name: "mine", matchType: .domain, pattern: "a.example",
+                              targetBundleId: "com.example.browser", targetAppName: "Browser")])
+        let path = configDirectory.appendingPathComponent("config.json")
+        makeConfigFileManager(settingsStore: store).start()
+        var json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+        json["rules"] = NSNull()
+        let edited = try JSONSerialization.data(withJSONObject: json)
+        try edited.write(to: path)
+
+        let manager = makeConfigFileManager(settingsStore: store)
+        manager.start()
+        manager.writeConfig()
+
+        XCTAssertTrue(store.loadRules().contains { $0.name == "mine" })
+        XCTAssertEqual(try Data(contentsOf: path), edited)
+    }
+
     /// A config file can be older than the cloud copy. Importing it at launch
     /// must not let the first push erase what the file lacks.
     @MainActor

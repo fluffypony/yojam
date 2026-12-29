@@ -1187,7 +1187,8 @@ struct SettingsExport: Codable {
     // §52: Use decodeIfPresent for all fields to tolerate version migration
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        decodedKeys = Set(container.allKeys)
+        // A null counts as missing, so that it cannot stand for an empty list.
+        decodedKeys = Set(try container.allKeys.filter { try !container.decodeNil(forKey: $0) })
         let decodedVersion = try container.decodeIfPresent(Int.self, forKey: .version)
         hasExplicitVersion = decodedVersion != nil
         version = decodedVersion ?? 5
