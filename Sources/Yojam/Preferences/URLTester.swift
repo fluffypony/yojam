@@ -90,12 +90,14 @@ struct URLTesterResult {
             }
             steps.append(PipelineNode(label: "Open in: \(name)", isFinal: true))
 
-        case .showPicker(let entries, let index, _, _, _, _, _):
-            steps.append(PipelineNode(label: "No match", icon: "questionmark.circle"))
+        case .showPicker(let entries, let index, _, _, let reason, let rule, _):
+            steps.append(rule.map { PipelineNode(label: "Match: \($0.name)", icon: "globe", isActive: true) }
+                ?? PipelineNode(label: "No match", icon: "questionmark.circle"))
             steps.append(PipelineNode(label: "Show picker", isFinal: true))
             let preselected = entries.indices.contains(index)
                 ? " with \(entries[index].fullDisplayName) preselected" : ""
-            summary = "No rule matched. Yojam would show the picker\(preselected)."
+            let why = rule == nil ? "No rule matched." : reason ?? ""
+            summary = "\(why) Yojam would show the picker\(preselected)."
 
         case .openSystemDefault:
             // AppDelegate opens these in the first usable browser in the list.

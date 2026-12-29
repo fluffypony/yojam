@@ -55,6 +55,21 @@ final class URLTesterTests: XCTestCase {
         XCTAssertEqual(finalStep(result), "Open in: Work")
     }
 
+    func testRuleWithoutItsBrowserEntryExplainsThePicker() {
+        var rule = Rule(
+            name: "GitHub", matchType: .domain, pattern: "github.com",
+            targetBundleId: personal.bundleIdentifier, targetAppName: "Personal")
+        rule.targetBrowserEntryId = UUID()
+        let result = URLTesterResult.run(
+            input: "github.com", sourceAppBundleId: nil, configuration: configuration(rules: [rule]))
+
+        XCTAssertEqual(result.steps.map(\.label), ["Input URL", "Match: GitHub", "Show picker"])
+        XCTAssertEqual(
+            result.summary,
+            "Matched rule: GitHub. Its browser entry is not available. "
+                + "Yojam would show the picker with Work preselected.")
+    }
+
     func testRuleStrippingAndGlobalRewriteShowInTheStepsAndSummary() {
         let rewrite = URLRewriteRule(
             name: "old", matchPattern: "reddit.com", replacement: "old.reddit.com",
