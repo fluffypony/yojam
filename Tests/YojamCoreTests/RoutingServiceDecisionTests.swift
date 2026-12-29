@@ -854,6 +854,23 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
             configuration: makeConfig(browsers: [personal], rules: [rule]))
     }
 
+    func testAnUnavailableEntryDoesNotLendItsPlaceToAnotherOnesTrackerRemoval() {
+        let personal = BrowserEntry(
+            bundleIdentifier: "com.google.Chrome", displayName: "Chrome",
+            profileId: "Default", stripUTMParams: true)
+        let rule = Rule(
+            name: "Work", matchType: .domain, pattern: "corp.example",
+            targetBundleId: "com.google.Chrome", targetAppName: "Chrome",
+            targetBrowserEntryId: UUID())
+        let url = URL(string: "https://corp.example/report?source=required")!
+        guard case .showPicker(_, _, let offered, _, _, _, _) = RoutingService.decide(
+            request: IncomingLinkRequest(url: url, origin: .defaultHandler),
+            configuration: makeConfig(
+                browsers: [personal], rules: [rule], utmParams: ["source"]))
+        else { return XCTFail("The entry is not available") }
+        XCTAssertEqual(offered, url)
+    }
+
     func testRuleForADisabledOrRemovedEntryAsksInsteadOfUsingAnotherProfile() {
         guard case .showPicker(_, _, _, _, let reason, let rule, _) =
             decideWithoutWorkProfile(ruleProfileId: nil)

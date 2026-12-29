@@ -143,10 +143,17 @@ public enum RoutingService {
             processedURL = normalize(processedURL, as: rule.urlNormalization)
 
             let matchedEntry = matchedBrowserEntry(for: rule, in: configuration.browsers)
+            // The rule names a browser entry that is disabled or gone. Another
+            // entry of the same app can be another profile, so ask. A rule
+            // that names its own profile still says where to open.
+            let namedEntryIsUnavailable = rule.targetBrowserEntryId != nil
+                && rule.ruleProfileId == nil
+                && matchedEntry?.id != rule.targetBrowserEntryId
             if !isTel && rule.stripUTMParams {
                 processedURL = URLTrackerStripper.strip(processedURL, parameters: configuration.utmStripParameters)
             } else if !exactFinickyAction,
                       !isTel,
+                      !namedEntryIsUnavailable,
                       let entry = matchedEntry,
                       entry.stripUTMParams {
                 processedURL = URLTrackerStripper.strip(processedURL, parameters: configuration.utmStripParameters)
@@ -155,12 +162,7 @@ public enum RoutingService {
             let ruleLabel = rule.name.isEmpty ? rule.pattern : rule.name
             let reason = "Matched rule: \(ruleLabel)"
 
-            // The rule names a browser entry that is disabled or gone. Another
-            // entry of the same app can be another profile, so ask. A rule
-            // that names its own profile still says where to open.
-            if let entryId = rule.targetBrowserEntryId,
-               rule.ruleProfileId == nil,
-               matchedEntry?.id != entryId {
+            if namedEntryIsUnavailable {
                 let entries = pickerEntries(
                     isMailto: isMailto, isTel: false, configuration: configuration)
                 if !entries.isEmpty {
