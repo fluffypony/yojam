@@ -149,7 +149,9 @@ async function routeNavigation({ frameId, tabId, url }) {
   }
   saveState();
   if (!route) return;
-  const yojamURL = buildYojamURL(url, getSourceSentinel());
+  // In Gecko the tab loads the page as well. The app ignores the link if it has
+  // just opened it there.
+  const yojamURL = buildYojamURL(url, getSourceSentinel()) + (isGecko ? "&auto=1" : "");
   await chrome.tabs.update(tabId, { url: yojamURL });
 }
 

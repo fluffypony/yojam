@@ -8,6 +8,7 @@ import Foundation
 /// yojam://open?url=<percent-encoded>           // alias for route
 /// yojam://settings                             // open Preferences window
 /// ```
+/// Always Route in the Firefox extension adds `auto=1`.
 public enum YojamCommand: Sendable {
     case route(IncomingLinkRequest)
     case openSettings
@@ -61,6 +62,9 @@ public enum YojamCommand: Sendable {
 
             var metadata: [String: String] = [:]
             if let container, !container.isEmpty { metadata["container"] = container }
+            if queryItems.contains(where: { $0.name == "auto" && $0.value == "1" }) {
+                metadata["automatic"] = "1"
+            }
 
             let request = IncomingLinkRequest(
                 url: targetURL,

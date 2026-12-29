@@ -281,6 +281,18 @@ test("the pause after a link does not grow with every page", async t => {
   ]), [[1, page], [2, pages[1]]]);
 });
 
+test("only Firefox says that the tab loads the link as well", async () => {
+  for (const [userAgent, auto] of [[FIREFOX, "1"], [ORION, null]]) {
+    useBrowser(userAgent);
+    navigations = [];
+    chrome.webNavigation.onBeforeNavigate = event();
+    const navigate = await loadWorker();
+    resolveSettings({ alwaysRoute: true });
+    await route(navigate, 1);
+    assert.equal(new URL(navigations[0].url).searchParams.get("auto"), auto);
+  }
+});
+
 test("Orion needs no events about the end of a navigation", async t => {
   useBrowser(ORION);
   let now = 1_000_000;

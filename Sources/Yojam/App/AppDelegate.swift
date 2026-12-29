@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - State
     private var cancellables = Set<AnyCancellable>()
     private var recentlyRoutedURLs: [String: Date] = [:]
+    private var linksOpenedInFirefox = LinksOpenedInFirefox()
     private var activeAuthenticationSessionIDs = Set<UUID>()
     private var pickerAuthenticationSessionID: UUID?
     private let deduplicationWindow: TimeInterval = 0.5
@@ -331,7 +332,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Single entry point for all ingress paths. Queues requests during cold
     /// launch, then routes them once subsystems are ready.
     private func enqueueOrHandle(_ request: IncomingLinkRequest) {
-        guard authenticationSessionIsActive(for: request) else { return }
+        guard authenticationSessionIsActive(for: request),
+              !linksOpenedInFirefox.sendsBack(request) else { return }
         prepareForExternalRoutingRequest()
 
         guard isFinishedLaunching else {
@@ -1146,6 +1148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let url = Self.launchURL(
             for: url,
             targetBundleId: bundleId ?? Bundle(url: appURL)?.bundleIdentifier)
+        linksOpenedInFirefox.add(url, bundleIdentifier: bundleId)
 
         // AppleScript-based private window for Safari/Orion
         // Run off-main to avoid beachballing UI (the script has a 0.3s delay).
