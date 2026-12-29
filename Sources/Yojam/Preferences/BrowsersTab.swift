@@ -169,7 +169,7 @@ struct BrowsersTab: View {
                 .buttonStyle(.plain)
                 .help("Show browser details")
 
-                ThemeToggle(isOn: Binding(
+                ThemeToggle(browser.fullDisplayName, isOn: Binding(
                     get: { browser.enabled },
                     set: { newValue in
                         guard var entry = browserManager.browsers.first(where: { $0.id == browser.id }) else { return }
@@ -449,7 +449,7 @@ struct BrowsersTab: View {
                                     .foregroundColor(client.isInstalled ? Theme.success : Theme.textSecondary)
                             }
                             .padding(.trailing, 8)
-                            ThemeToggle(isOn: Binding(
+                            ThemeToggle(client.displayName, isOn: Binding(
                                 get: {
                                     browserManager.emailClients.first(where: { $0.id == client.id })?.enabled ?? client.enabled
                                 },
@@ -515,7 +515,7 @@ struct BrowsersTab: View {
                                     .foregroundColor(client.isInstalled ? Theme.success : Theme.textSecondary)
                             }
                             .padding(.trailing, 8)
-                            ThemeToggle(isOn: Binding(
+                            ThemeToggle(client.displayName, isOn: Binding(
                                 get: {
                                     browserManager.phoneClients.first(where: { $0.id == client.id })?.enabled ?? client.enabled
                                 },

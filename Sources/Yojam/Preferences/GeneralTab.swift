@@ -72,7 +72,7 @@ struct GeneralTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: $settingsStore.launchAtLogin)
+                    ThemeToggle("Launch at Login", isOn: $settingsStore.launchAtLogin)
                 }
                 ThemePanelRow(isLast: true, helpText: HelpText.General.defaultBrowser) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -139,7 +139,7 @@ struct GeneralTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: automaticUpdatesBinding)
+                    ThemeToggle("Automatic Updates", isOn: automaticUpdatesBinding)
                 }
                 ThemePanelRow(isLast: true, helpText: HelpText.General.checkForUpdates) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -316,7 +316,7 @@ struct GeneralTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: $settingsStore.soundEffectsEnabled)
+                    ThemeToggle("Sound Effects", isOn: $settingsStore.soundEffectsEnabled)
                 }
             }
 
@@ -434,7 +434,7 @@ struct GeneralTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: $settingsStore.clipboardMonitoringEnabled)
+                    ThemeToggle("Clipboard Monitoring", isOn: $settingsStore.clipboardMonitoringEnabled)
                 }
                 ThemePanelRow(isLast: true, helpText: HelpText.General.iCloudSync) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -446,7 +446,7 @@ struct GeneralTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: $settingsStore.iCloudSyncEnabled)
+                    ThemeToggle("iCloud Sync", isOn: $settingsStore.iCloudSyncEnabled)
                 }
             }
         }

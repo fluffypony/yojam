@@ -145,15 +145,22 @@ struct ThemeContentHeader<Trailing: View>: View {
 
 /// A pink accent toggle matching the design.
 struct ThemeToggle: View {
+    /// Hidden on screen; VoiceOver reads it as the switch's name.
+    let label: String
     @Binding var isOn: Bool
-    var helpTip: String? = nil
+    var helpTip: String?
+
+    init(_ label: String, isOn: Binding<Bool>, helpTip: String? = nil) {
+        self.label = label
+        self._isOn = isOn
+        self.helpTip = helpTip
+    }
 
     var body: some View {
-        let toggle = Toggle("", isOn: $isOn)
+        let toggle = Toggle(label, isOn: $isOn)
             .toggleStyle(.switch)
             .tint(Theme.accent)
             .labelsHidden()
-            .accessibilityLabel(isOn ? "Enabled" : "Disabled")
         if let helpTip {
             toggle.help(helpTip)
         } else {

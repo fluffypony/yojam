@@ -103,7 +103,7 @@ struct AdvancedTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: $settingsStore.debugLoggingEnabled)
+                    ThemeToggle("Debug Logging", isOn: $settingsStore.debugLoggingEnabled)
                 }
             }
         }
@@ -125,7 +125,7 @@ struct AdvancedTab: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     Spacer()
-                    ThemeToggle(isOn: $settingsStore.shortlinkResolutionEnabled)
+                    ThemeToggle("Shortlink Resolution", isOn: $settingsStore.shortlinkResolutionEnabled)
                 }
             }
         }

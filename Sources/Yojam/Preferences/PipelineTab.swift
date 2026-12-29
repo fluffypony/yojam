@@ -267,7 +267,7 @@ struct PipelineTab: View {
                         showingTrackerList = true
                     }
                     .padding(.trailing, 8)
-                    ThemeToggle(isOn: $settingsStore.globalUTMStrippingEnabled)
+                    ThemeToggle("Strip Tracking Parameters", isOn: $settingsStore.globalUTMStrippingEnabled)
                 }
             }
         }
@@ -381,7 +381,7 @@ struct PipelineTab: View {
                 .contentShape(Rectangle())
                 .help("Drag to reorder rewrite priority")
 
-            Toggle("", isOn: Binding(
+            Toggle("Rewrite \(rule.name)", isOn: Binding(
                 get: { rule.enabled },
                 set: { _ in toggleRewrite(rule.id) }
             ))
@@ -391,7 +391,6 @@ struct PipelineTab: View {
             .scaleEffect(0.7)
             .frame(width: 52, alignment: .leading)
             .help("Enable or disable this rule")
-            .accessibilityLabel(rule.enabled ? "Enabled" : "Disabled")
 
             ThemeBadge(text: "Rewrite", isRewrite: true)
                 .frame(width: 64, alignment: .leading)
@@ -440,7 +439,7 @@ struct PipelineTab: View {
                 .contentShape(Rectangle())
                 .help("Drag to reorder rule priority")
 
-            Toggle("", isOn: Binding(
+            Toggle("Rule \(rule.name.isEmpty ? rulePatternText(rule) : rule.name)", isOn: Binding(
                 get: { rule.enabled },
                 set: { _ in ruleEngine.toggleRule(rule.id) }
             ))
@@ -450,7 +449,6 @@ struct PipelineTab: View {
             .scaleEffect(0.7)
             .frame(width: 52, alignment: .leading)
             .help("Enable or disable this rule")
-            .accessibilityLabel(rule.enabled ? "Enabled" : "Disabled")
 
             ThemeBadge(text: rule.isBuiltIn ? "Built-in" : "Rule", isRewrite: false)
                 .frame(width: 64, alignment: .leading)
@@ -1032,7 +1030,7 @@ struct AddRuleSheet: View {
                 }
             }
             fieldRow("Strip Trackers") {
-                ThemeToggle(isOn: $stripUTMParams)
+                ThemeToggle("Strip Trackers", isOn: $stripUTMParams)
             }
         }
     }
@@ -1535,7 +1533,7 @@ struct AddRewriteSheet: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(Theme.textPrimary)
                         Spacer()
-                        ThemeToggle(isOn: $isRegex)
+                        ThemeToggle("Is Regex", isOn: $isRegex)
                     }
                 }
                 .padding(24)
