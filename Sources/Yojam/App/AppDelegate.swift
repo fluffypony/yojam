@@ -916,7 +916,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Apply rule-attached overrides only when the user keeps the browser
         // entry that the matched rule targeted.
         let ruleTargetsThisEntry = rule(matchedRule, targets: entry)
-        let container = ruleTargetsThisEntry ? matchedRule?.firefoxContainer : nil
+        let container = (ruleTargetsThisEntry ? matchedRule?.firefoxContainer : nil)
+            ?? request.link.metadata["container"]
         let targetDisplayUUID = ruleTargetsThisEntry
             ? (matchedRule?.targetDisplayUUID
                ?? matchedRule?.targetDisplayIndex.flatMap { indexToUUID($0) })
@@ -934,11 +935,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             : (ruleTargetsThisEntry
                 ? (matchedRule?.ruleProfileId ?? entry.profileId)
                 : entry.profileId)
-        let effectivePrivate = exactFinickyAction
-            ? (matchedRule?.ruleOpenInPrivateWindow ?? false)
-            : (ruleTargetsThisEntry
-                ? (matchedRule?.ruleOpenInPrivateWindow ?? entry.openInPrivateWindow)
-                : entry.openInPrivateWindow)
+        let effectivePrivate = Self.effectivePrivateWindow(
+            exactFinickyAction: exactFinickyAction,
+            rulePrivateWindow: ruleTargetsThisEntry ? matchedRule?.ruleOpenInPrivateWindow : nil,
+            routedPrivateWindow: request.link.forcePrivateWindow || entry.openInPrivateWindow,
+            forcePrivateWindow: request.link.forcePrivateWindow)
         let effectiveArgs = exactFinickyAction
             ? matchedRule?.ruleCustomLaunchArgs
             : (ruleTargetsThisEntry
