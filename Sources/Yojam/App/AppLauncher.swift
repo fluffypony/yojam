@@ -105,6 +105,10 @@ struct WorkspaceLaunchSystem: LaunchSystem {
     }
 
     func start(_ payload: LaunchPayload, appURL: URL, asNewInstance: Bool) async {
+        guard Self.isAppBundle(appURL) else {
+            forward(payload, appURL: appURL)
+            return
+        }
         let configuration = Self.configuration(asNewInstance: asNewInstance)
         let begin = ContinuousClock.now
         do {
@@ -113,10 +117,6 @@ struct WorkspaceLaunchSystem: LaunchSystem {
                 try await NSWorkspace.shared.open(
                     [url], withApplicationAt: appURL, configuration: configuration)
             case .arguments(let arguments):
-                guard Self.isAppBundle(appURL) else {
-                    run(arguments, appURL: appURL)
-                    return
-                }
                 configuration.arguments = arguments
                 try await NSWorkspace.shared.openApplication(
                     at: appURL, configuration: configuration)
@@ -130,6 +130,11 @@ struct WorkspaceLaunchSystem: LaunchSystem {
     func forward(_ payload: LaunchPayload, appURL: URL) {
         switch payload {
         case .link(let url):
+            // macOS delivers links only to apps.
+            guard Self.isAppBundle(appURL) else {
+                run([url.absoluteString], appURL: appURL)
+                return
+            }
             let begin = ContinuousClock.now
             NSWorkspace.shared.open(
                 [url], withApplicationAt: appURL,

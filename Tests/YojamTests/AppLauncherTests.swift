@@ -140,6 +140,22 @@ final class AppLauncherTests: XCTestCase {
         XCTAssertEqual(Set(received), ["start https://a.example", "new instance https://b.example"])
     }
 
+    func testABareExecutableGetsALinkAsItsArgument() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let script = folder.appendingPathComponent("open-link")
+        try "#!/bin/sh\nprintf %s \"$1\" > \"$0.txt\"\n".write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let link = "https://a.example/?q=1&r=2"
+        func received() -> String? { try? String(contentsOfFile: script.path + ".txt", encoding: .utf8) }
+
+        AppLauncher().launch(.link(URL(string: link)!), appURL: script)
+
+        for _ in 0..<250 where received() != link { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(received(), link)
+    }
+
     func testABareExecutableNeverCountsAsStarting() {
         XCTAssertEqual(
             WorkspaceLaunchSystem().state(of: URL(fileURLWithPath: "/usr/bin/true")), .running)
