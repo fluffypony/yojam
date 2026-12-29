@@ -35,13 +35,17 @@ public enum BuiltInRules {
 
     public static let all: [Rule] = [
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440001")!,
-             name: "Zoom Meetings", matchType: .regex, pattern: zoomHost + "/[jw]/",
+             name: "Zoom Meetings", matchType: .regex, pattern: zoomHost + "/j/",
              targetBundleId: "us.zoom.xos", targetAppName: "Zoom",
              isBuiltIn: true, priority: 100),
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440002")!,
              name: "Zoom Personal", matchType: .regex, pattern: zoomHost + "/my/",
              targetBundleId: "us.zoom.xos", targetAppName: "Zoom",
              isBuiltIn: true, priority: 101),
+        Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440020")!,
+             name: "Zoom Webinars", matchType: .regex, pattern: zoomHost + "/w/",
+             targetBundleId: "us.zoom.xos", targetAppName: "Zoom",
+             isBuiltIn: true, priority: 129),
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440003")!,
              name: "Telegram", matchType: .domain, pattern: "t.me",
              targetBundleId: "ru.keepcoder.Telegram", targetAppName: "Telegram",

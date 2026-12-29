@@ -52,8 +52,10 @@ final class BuiltInRulesTests: XCTestCase {
     /// A drag numbers all rules anew, so a user's rule can have a higher number
     /// than a built-in that a later version adds.
     func testNewBuiltInRulesRankBehindTheSavedOnes() throws {
-        let added = BuiltInRules.all.filter { $0.name.hasPrefix("Figma (") && $0.matchType == .regex }
-        XCTAssertEqual(added.count, 2)
+        let added = BuiltInRules.all.filter {
+            ["Figma (FigJam)", "Figma (Slides)", "Zoom Webinars"].contains($0.name)
+        }
+        XCTAssertEqual(added.count, 3)
         var saved = BuiltInRules.all.filter { !added.contains($0) }
         saved.append(Rule(
             name: "Work", matchType: .domainSuffix, pattern: "figma.com",
