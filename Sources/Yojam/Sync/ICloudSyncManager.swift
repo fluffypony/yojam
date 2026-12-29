@@ -795,6 +795,7 @@ final class ICloudSyncManager {
                         in: .emailClients)
                 }
                     .filter { !$0.bundleIdentifier.hasPrefix("/") }
+                    .positionedByListOrder()
                 let legacyBrowserIds = Set(
                     records.lazy
                         .filter(\.requiresLocalRewriteFields)
@@ -842,6 +843,7 @@ final class ICloudSyncManager {
                         in: .phoneClients)
                 }
                     .filter { !$0.bundleIdentifier.hasPrefix("/") }
+                    .positionedByListOrder()
                 let legacyBrowserIds = Set(
                     records.lazy
                         .filter(\.requiresLocalRewriteFields)

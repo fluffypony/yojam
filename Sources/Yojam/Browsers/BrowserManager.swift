@@ -25,22 +25,11 @@ final class BrowserManager: ObservableObject {
         refreshProfileSuggestions()
     }
 
-    /// Releases up to 1.3.1 reordered email and phone clients without updating
-    /// `position`, which sync sorts by. The stored order is the one the user saw.
-    /// Remove once upgrades from 1.3.1 or earlier are no longer supported.
     private func repairClientPositions() {
-        let email = Self.positioned(emailClients)
+        let email = emailClients.positionedByListOrder()
         if email != emailClients { emailClients = email; saveEmailClients() }
-        let phone = Self.positioned(phoneClients)
+        let phone = phoneClients.positionedByListOrder()
         if phone != phoneClients { phoneClients = phone; savePhoneClients() }
-    }
-
-    private static func positioned(_ entries: [BrowserEntry]) -> [BrowserEntry] {
-        entries.enumerated().map { index, entry in
-            var copy = entry
-            copy.position = index
-            return copy
-        }
     }
 
     /// Moves entries and stamps every one whose position changed, so that sync
@@ -545,4 +534,18 @@ final class BrowserManager: ObservableObject {
     }
 
     func save() { settingsStore.saveBrowsers(browsers) }
+}
+
+extension [BrowserEntry] {
+    /// Releases up to 1.3.1 moved email and phone clients without updating
+    /// `position`, which sync sorts by. In their settings, files and iCloud
+    /// records only the list has the order that the user saw. Remove once those
+    /// releases neither upgrade nor sync any more.
+    func positionedByListOrder() -> [BrowserEntry] {
+        enumerated().map { index, entry in
+            var copy = entry
+            copy.position = index
+            return copy
+        }
+    }
 }

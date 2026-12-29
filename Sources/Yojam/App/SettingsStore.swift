@@ -934,7 +934,7 @@ final class SettingsStore: ObservableObject {
         // already enabled on this Mac keeps the state the file gives it.
         let approved = enabledLaunchCommands()
         func sanitized(_ entries: [BrowserEntry]) -> [BrowserEntry] {
-            entries.map { entry in
+            entries.positionedByListOrder().map { entry in
                 var e = entry
                 if let command = LaunchCommand(e.bundleIdentifier, e.customLaunchArgs),
                    !approved.contains(command) {
