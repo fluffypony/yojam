@@ -100,11 +100,7 @@ enum SyncConflictResolver {
         local: BrowserEntry,
         preferRemoteOnEqualTimestamp: Bool = false
     ) -> BrowserEntry {
-        // Only a user change counts. `lastSeenAt` differs on every Mac and would
-        // let a peer's older state win.
-        let remoteDate = remote.lastModifiedAt ?? .distantPast
-        let localDate = local.lastModifiedAt ?? .distantPast
-        guard remoteDate > localDate
+        guard isNewer(remote, than: local)
                 || (preferRemoteOnEqualTimestamp
                     && remote.lastModifiedAt == local.lastModifiedAt) else {
             return local
@@ -118,6 +114,17 @@ enum SyncConflictResolver {
         winning.isInstalled = local.isInstalled
         winning.lastSeenAt = local.lastSeenAt
         return winning
+    }
+
+    /// The date of a user change decides. Releases up to 1.3.1 do not date a
+    /// switch of an email or phone client and compare `lastSeenAt` instead, so
+    /// two undated entries are compared that way. Remove that part once Macs
+    /// with those releases no longer sync.
+    private static func isNewer(_ remote: BrowserEntry, than local: BrowserEntry) -> Bool {
+        if remote.lastModifiedAt == nil, local.lastModifiedAt == nil {
+            return (remote.lastSeenAt ?? .distantPast) > (local.lastSeenAt ?? .distantPast)
+        }
+        return (remote.lastModifiedAt ?? .distantPast) > (local.lastModifiedAt ?? .distantPast)
     }
 
     private static func coalesceBrowserIdentityDuplicates(
@@ -150,7 +157,10 @@ enum SyncConflictResolver {
             }
 
             var winning = ordered[0]
-            for entry in ordered.dropFirst() {
+            // Of undated copies on one Mac, the first in the list stays.
+            let includesPeerCopy = ordered.contains { remoteIds.contains($0.id) }
+            for entry in ordered.dropFirst()
+                where includesPeerCopy || entry.lastModifiedAt != nil {
                 winning = newerBrowserEntry(remote: entry, local: winning)
             }
             let winningWasLegacy = legacyRemoteIds.contains(winning.id)

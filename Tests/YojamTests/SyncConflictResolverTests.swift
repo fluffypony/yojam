@@ -29,6 +29,32 @@ final class SyncConflictResolverTests: XCTestCase {
         XCTAssertEqual(merged[0].displayName, "New")
     }
 
+    /// Releases up to 1.3.1 do not date a switch of an email or phone client.
+    func testUndatedSwitchFromAnOlderReleaseArrives() {
+        func enabled(_ local: BrowserEntry, _ peer: BrowserEntry) -> [Bool] {
+            SyncConflictResolver.mergeBrowserLists(local: [local], remote: [peer]).map(\.enabled)
+        }
+        let on = BrowserEntry(bundleIdentifier: "com.test", displayName: "Mail",
+                              lastSeenAt: Date(timeIntervalSince1970: 100))
+        var off = on
+        off.enabled = false
+        off.lastSeenAt = Date(timeIntervalSince1970: 200)
+        XCTAssertEqual(enabled(on, off), [false])
+        XCTAssertEqual(enabled(off, on), [false])
+
+        // Each Mac has its own ID for the same client.
+        let otherMac = BrowserEntry(bundleIdentifier: "com.test", displayName: "Mail",
+                                    enabled: false, lastSeenAt: off.lastSeenAt)
+        XCTAssertEqual(enabled(on, otherMac), [false])
+        XCTAssertEqual(enabled(otherMac, on), [false])
+
+        // A dated change wins over an undated entry.
+        var dated = on
+        dated.lastModifiedAt = Date(timeIntervalSince1970: 150)
+        XCTAssertEqual(enabled(dated, off), [true])
+        XCTAssertEqual(enabled(off, dated), [true])
+    }
+
     func testRulesOfEqualPriorityKeepTheirOrder() {
         let rules = ["F", "1", "7"].map { name in
             Rule(id: UUID(uuidString: "\(name)0000000-0000-0000-0000-000000000000")!, name: name,
