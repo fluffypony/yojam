@@ -595,6 +595,19 @@ final class FinickyConfigParserTests: XCTestCase {
         }
     }
 
+    func testTypeOnlyImportsAreIgnored() {
+        let result = makeParser().parse(#"""
+        import type { FinickyConfig } from "/Applications/Finicky.app/Contents/Resources/finicky.d.ts";
+        export default {
+          defaultBrowser: "Safari",
+          handlers: [{ match: "a.example/*", browser: "Safari" }]
+        } satisfies FinickyConfig;
+        """#)
+
+        XCTAssertEqual(result.rules.count, 1, result.warningMessages.joined(separator: "\n"))
+        XCTAssertTrue(result.handlerPipelineIsComplete)
+    }
+
     private func makeParser() -> FinickyConfigParser {
         FinickyConfigParser(
             applicationResolver: StubFinickyApplicationResolver(),

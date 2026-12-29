@@ -961,6 +961,8 @@ private final class FinickyASTCompiler {
                     hoistedFunctions.insert(name)
                 }
             case "ImportDeclaration":
+                // `import type` is erased and loads no code.
+                if statement["importKind"] as? String == "type" { continue }
                 importDeclarationNode = importDeclarationNode ?? statement
             default:
                 continue

@@ -533,7 +533,7 @@ final class FinickyConfigSafetyTests: XCTestCase {
         let imports = [
             #"import "./setup.js";"#,
             #"import { target } from "./values.js";"#,
-            #"import type { Target } from "./types.js";"#,
+            #"import { type Target } from "./types.js";"#,
         ]
 
         for declaration in imports {
