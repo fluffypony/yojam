@@ -955,17 +955,18 @@ final class SettingsStore: ObservableObject {
         if loadPhoneClients() != sanitizedPhoneClients {
             savePhoneClients(sanitizedPhoneClients)
         }
-        // Validate regex patterns and disable imported rules that can execute
+        // Disable imported rules with an invalid regex, and rules that can execute
         // arbitrary commands. Users can re-enable them manually after review.
         // Rules with absolute-path `targetBundleId` are a code-execution vector
         // because RuleEngine supports bare paths; ruleCustomLaunchArgs can also
         // invoke command-line behavior through a trusted browser bundle.
-        let validatedImportedRules: [Rule] = imported.rules.compactMap { rule in
+        // An invalid rule stays in the list, so the text the user wrote is not lost.
+        let validatedImportedRules: [Rule] = imported.rules.map { rule in
+            var sanitized = rule
             if rule.matchType == .regex,
                !RegexMatcher.isValid(pattern: rule.pattern) {
-                return nil
+                sanitized.enabled = false
             }
-            var sanitized = rule
             if let command = LaunchCommand(sanitized.targetBundleId, sanitized.ruleCustomLaunchArgs),
                !approved.contains(command) {
                 sanitized.enabled = false

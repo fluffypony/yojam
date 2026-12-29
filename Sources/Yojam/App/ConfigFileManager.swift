@@ -26,6 +26,7 @@ final class ConfigFileManager {
     private var configSubscription: AnyCancellable?
     private var pendingWrite: DispatchWorkItem?
     private var lastObservedData: Data?
+    private var rejectedData: Data?
     private var isApplyingExternalChange = false
     private let writeDelay: TimeInterval
     private let onWrite: (() -> Void)?
@@ -145,6 +146,7 @@ final class ConfigFileManager {
             YojamLogger.shared.log("ConfigFileManager: imported config from \(configPath.lastPathComponent)")
             return true
         } catch {
+            rejectedData = data
             YojamLogger.shared.log("ConfigFileManager: startup import invalid (\(error.localizedDescription))")
             return false
         }
@@ -166,23 +168,52 @@ final class ConfigFileManager {
             execute: work)
     }
 
+    /// The file behind `configPath`. Dotfile setups symlink the config, and an
+    /// atomic replace must land on the target, not on the link.
+    private var fileURL: URL {
+        var url = configPath
+        for _ in 0..<8 {
+            guard let destination = try? FileManager.default.destinationOfSymbolicLink(
+                atPath: url.path) else { break }
+            url = URL(fileURLWithPath: destination, relativeTo: url.deletingLastPathComponent())
+                .standardizedFileURL
+        }
+        return url
+    }
+
+    /// True when the file holds text that was not imported and that a write
+    /// would destroy, for example a hand edit with a syntax error.
+    private func holdsUnimportedEdit(_ data: Data) -> Bool {
+        guard !data.isEmpty, data != lastObservedData else { return false }
+        return data == rejectedData
+            || (try? JSONDecoder().decode(SettingsExport.self, from: data)) == nil
+    }
+
     func writeConfig() {
         do {
+            let fileURL = fileURL
             try FileManager.default.createDirectory(
-                at: configPath.deletingLastPathComponent(),
+                at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
             let data = try settingsStore.exportConfigMirrorJSON()
-            if let existing = try? Data(contentsOf: configPath), existing == data {
-                lastObservedData = data
-                return
+            if let existing = try? Data(contentsOf: fileURL) {
+                if existing == data {
+                    lastObservedData = data
+                    return
+                }
+                if holdsUnimportedEdit(existing) {
+                    YojamLogger.shared.log(
+                        "ConfigFileManager: not writing over an edit that does not import")
+                    return
+                }
             }
-            let tempPath = configPath.appendingPathExtension("tmp")
+            let tempPath = fileURL.appendingPathExtension("tmp")
             try data.write(to: tempPath, options: .atomic)
-            if FileManager.default.fileExists(atPath: configPath.path) {
-                _ = try FileManager.default.replaceItemAt(configPath, withItemAt: tempPath)
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tempPath)
             } else {
-                try FileManager.default.moveItem(at: tempPath, to: configPath)
+                try FileManager.default.moveItem(at: tempPath, to: fileURL)
             }
             lastObservedData = data
             onWrite?()
@@ -239,6 +270,7 @@ final class ConfigFileManager {
             onImport?()
             YojamLogger.shared.log("ConfigFileManager: imported external edit from \(configPath.lastPathComponent)")
         } catch {
+            rejectedData = data
             YojamLogger.shared.log("ConfigFileManager: external edit invalid (\(error.localizedDescription))")
         }
     }

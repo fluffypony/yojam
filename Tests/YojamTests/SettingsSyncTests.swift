@@ -97,4 +97,71 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(store.loadBrowsers().map(\.enabled), [false, false])
         XCTAssertEqual(store.loadRules().first { $0.name == "approved" }?.enabled, false)
     }
+
+    @MainActor
+    func testSymlinkedConfigIsWrittenThroughTheLink() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let target = configDirectory.appendingPathComponent("dotfiles.json")
+        let link = configDirectory.appendingPathComponent("config.json")
+        try store.exportConfigMirrorJSON().write(to: target)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        let manager = makeConfigFileManager(settingsStore: store)
+
+        store.soundEffectsEnabled = true
+        manager.writeConfig()
+
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), target.path)
+        XCTAssertEqual(
+            try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: target)).soundEffects,
+            true)
+    }
+
+    /// A file that does not parse holds work the user has not finished.
+    @MainActor
+    func testUnreadableHandEditIsNotOverwritten() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("config.json")
+        let broken = Data("{ \"version\": 6, oops".utf8)
+        try broken.write(to: path)
+        let manager = makeConfigFileManager(settingsStore: store)
+        manager.start()
+
+        store.soundEffectsEnabled = true
+        manager.writeConfig()
+
+        XCTAssertEqual(try Data(contentsOf: path), broken)
+    }
+
+    @MainActor
+    func testIncompleteHandEditIsNotOverwritten() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("config.json")
+        let partial = Data("{ \"soundEffects\": true }".utf8)
+        try partial.write(to: path)
+        store.configFilePath = path.path
+        let manager = makeConfigFileManager(settingsStore: store)
+        manager.start()
+
+        store.verticalThreshold = 12
+        manager.writeConfig()
+
+        XCTAssertEqual(try Data(contentsOf: path), partial)
+    }
+
+    @MainActor
+    func testImportedRuleWithInvalidRegexIsKeptDisabled() throws {
+        let store = makeSettingsStore()
+        store.saveRules([Rule(
+            name: "typo", matchType: .regex, pattern: "^https://(a",
+            targetBundleId: "com.example.browser", targetAppName: "Browser")])
+
+        try store.importConfigMirrorJSON(try store.exportConfigMirrorJSON())
+
+        let rule = store.loadRules().first { $0.name == "typo" }
+        XCTAssertEqual(rule?.pattern, "^https://(a")
+        XCTAssertEqual(rule?.enabled, false)
+    }
 }
