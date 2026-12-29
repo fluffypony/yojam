@@ -1223,6 +1223,7 @@ struct AddRuleSheet: View {
                 runLiveTest()
             }
             .onChange(of: testSourceApp) { _, _ in runLiveTest() }
+            .onChange(of: machineScope) { _, _ in runLiveTest() }
         if !resolvedSourceApps.isEmpty {
             fieldRow("Test source app") {
                 Picker("", selection: $testSourceApp) {
