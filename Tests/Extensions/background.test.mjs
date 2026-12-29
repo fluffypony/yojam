@@ -6,15 +6,12 @@ let resolveSettings;
 let navigations;
 let sequence = 0;
 
-const useBrowser = userAgent =>
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent } });
-const FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:156.0) Gecko/20100101 Firefox/156.0";
-const ORION = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+const FIREFOX = { getBrowserInfo: async () => ({ name: "Firefox" }) };
+const ORION = {};
 
 beforeEach(() => {
-  useBrowser(FIREFOX);
   navigations = [];
-  globalThis.browser = { contextualIdentities: { query: async () => [] } };
+  globalThis.browser = { runtime: FIREFOX, contextualIdentities: { query: async () => [] } };
   const settings = new Promise(resolve => { resolveSettings = resolve; });
   globalThis.chrome = {
     runtime: { getURL: path => `moz-extension://test/${path}`,
@@ -157,7 +154,7 @@ test("Chromium explicit routing works without navigation or storage permissions"
 });
 
 test("container APIs keep Orion interception without Firefox manifest metadata", async () => {
-  useBrowser(ORION);
+  browser.runtime = ORION;
   chrome.runtime.getURL = path => `chrome-extension://test/${path}`;
   const navigate = await loadWorker();
   resolveSettings({ alwaysRoute: false });
@@ -282,8 +279,8 @@ test("the pause after a link does not grow with every page", async t => {
 });
 
 test("only Firefox says that the tab loads the link as well", async () => {
-  for (const [userAgent, auto] of [[FIREFOX, "1"], [ORION, null]]) {
-    useBrowser(userAgent);
+  for (const [runtime, auto] of [[FIREFOX, "1"], [ORION, null]]) {
+    browser.runtime = runtime;
     navigations = [];
     chrome.webNavigation.onBeforeNavigate = event();
     const navigate = await loadWorker();
@@ -294,7 +291,7 @@ test("only Firefox says that the tab loads the link as well", async () => {
 });
 
 test("Orion needs no events about the end of a navigation", async t => {
-  useBrowser(ORION);
+  browser.runtime = ORION;
   let now = 1_000_000;
   t.mock.method(Date, "now", () => now);
   chrome.webNavigation = { onBeforeNavigate: event() };
@@ -334,7 +331,7 @@ const bridge = target =>
   `https://yojam-container.invalid/open?c=Work&u=${encodeURIComponent(target)}`;
 
 test("the container bridge opens only web addresses", async () => {
-  useBrowser(ORION);
+  browser.runtime = ORION;
   const opened = [];
   browser.contextualIdentities.query = async () => [{ cookieStoreId: "firefox-container-2" }];
   browser.tabs = {

@@ -16,8 +16,9 @@ const isSafari =
 const supportsAutomaticRouting = !isSafari &&
   typeof browser !== "undefined" && !!browser.contextualIdentities &&
   !!chrome.webNavigation?.onBeforeNavigate;
-// Firefox and its forks, but not Orion, which has some of the same APIs.
-const isGecko = supportsAutomaticRouting && /Gecko\/\d/.test(navigator.userAgent);
+// Firefox and its forks, but not Orion, which has some of the same APIs. Orion can
+// send the user agent of Firefox.
+const isGecko = supportsAutomaticRouting && !!browser.runtime?.getBrowserInfo;
 
 // ---- Always-Route Interception ----
 
