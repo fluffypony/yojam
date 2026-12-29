@@ -7,7 +7,7 @@ final class LearnedPreferencePromotionTests: IsolatedSettingsTestCase {
     private func entry(_ id: UUID, bundleId: String = "com.google.Chrome") -> LearnedPreferencesSheet.RowEntry {
         LearnedPreferencesSheet.RowEntry(
             id: id.uuidString, entryId: id.uuidString,
-            displayName: "Chrome \u{2014} Personal", bundleId: bundleId, count: 3)
+            displayName: "Chrome Personal", bundleId: bundleId, count: 3)
     }
 
     func testPromotedRuleOpensTheLearnedProfile() throws {
