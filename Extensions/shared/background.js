@@ -1,4 +1,4 @@
-import { sendToYojam, buildYojamURL, previewInYojam } from "./yojam-bridge.js";
+import { sendToYojam, buildYojamURL, previewInYojam, reportReturn } from "./yojam-bridge.js";
 
 // Detect browser type for sentinel selection
 function getSourceSentinel() {
@@ -142,8 +142,12 @@ async function routeNavigation({ frameId, tabId, url }) {
   let link = loading[tabId]?.link;
   let route = false;
   if (!(isGecko && isReportedAgain(tabId, url))) {
-    if (takeHandoff(tabId, url)) link = "returned";
-    else route = !isRoutedRecently(tabId);
+    if (takeHandoff(tabId, url)) {
+      link = "returned";
+      if (isGecko) reportReturn(url, getSourceSentinel());
+    } else {
+      route = !isRoutedRecently(tabId);
+    }
   }
   if (route) {
     link = "routed";

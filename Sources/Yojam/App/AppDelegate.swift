@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - State
     private var cancellables = Set<AnyCancellable>()
     private var recentlyRoutedURLs: [String: Date] = [:]
-    private var linksOpenedInFirefox = LinksOpenedInFirefox()
+    private var recentlyOpenedLinks = RecentlyOpenedLinks()
     private var activeAuthenticationSessionIDs = Set<UUID>()
     private var pickerAuthenticationSessionID: UUID?
     private let deduplicationWindow: TimeInterval = 0.5
@@ -333,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// launch, then routes them once subsystems are ready.
     private func enqueueOrHandle(_ request: IncomingLinkRequest) {
         guard authenticationSessionIsActive(for: request) else { return }
-        guard !linksOpenedInFirefox.takeReturn(request) else {
+        guard !recentlyOpenedLinks.takeReturn(request) else {
             // macOS can make Yojam the active app to hand over a link.
             if NSApp.isActive, pickerPanel == nil { workspaceObserver?.previousApp?.activate() }
             return
@@ -1159,7 +1159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Runs at delivery, because a link can wait until the browser has started.
         func recorded(_ payload: LaunchPayload) -> LaunchPayload {
-            linksOpenedInFirefox.add(url, in: payload, bundleIdentifier: bundleId)
+            recentlyOpenedLinks.add(url, in: payload, appURL: appURL)
             return payload
         }
 

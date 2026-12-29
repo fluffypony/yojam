@@ -85,6 +85,22 @@ export async function sendToYojam(targetURL, sourceSentinel, container) {
 }
 
 /**
+ * Report a link that was just given to Yojam and now loads in another tab. Only
+ * Yojam knows whether it opened that tab. If it did not, the user did, and Yojam
+ * routes the link. The host of a release before 1.4.0 refuses this action, and
+ * the link then stays where it is.
+ * @param {string} targetURL - The link.
+ * @param {string} sourceSentinel - The source app sentinel identifier.
+ */
+export function reportReturn(targetURL, sourceSentinel) {
+  chrome.runtime.sendNativeMessage("org.yojam.host", {
+    action: "returned",
+    url: targetURL,
+    source: sourceSentinel,
+  }).catch(() => {});
+}
+
+/**
  * Preview a URL's routing decision without opening it.
  * Returns a RouteDecisionPreview object, or null on failure.
  * @param {string} targetURL - The URL to preview.

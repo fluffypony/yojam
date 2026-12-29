@@ -109,7 +109,7 @@ private final class LockedURLResult: @unchecked Sendable {
 // MARK: - Request / Response Types
 
 struct HostRequest: Decodable {
-    let action: String    // "route" | "preview"
+    let action: String    // "route" | "returned" | "preview"
     let url: String
     let source: String?
     let modifiers: [String]?
@@ -129,7 +129,7 @@ struct HostResponse: Encodable {
 
 while let req = readMessage() {
     switch req.action {
-    case "route":
+    case "route", "returned":
         guard let targetURL = URL(string: req.url),
               let scheme = targetURL.scheme?.lowercased(),
               ["http", "https", "mailto", "tel"].contains(scheme),
@@ -140,16 +140,19 @@ while let req = readMessage() {
         }
 
         let source = validatedSource(req.source)
+        let isReturn = req.action == "returned"
         if let yojamURL = YojamCommand.buildRoute(
             target: targetURL, source: source,
             browser: req.forceBrowser,
             pick: req.forcePicker ?? false,
             privateWindow: req.forcePrivate ?? false,
-            container: req.container
+            container: req.container,
+            auto: isReturn ? "returned" : nil
         ) {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            process.arguments = [yojamURL.absoluteString]
+            // Yojam ignores most of these links, so it must not come to the front.
+            process.arguments = (isReturn ? ["-g"] : []) + [yojamURL.absoluteString]
 
             do {
                 try process.run()
@@ -221,6 +224,6 @@ while let req = readMessage() {
         writeMessage(HostResponse(ok: false, preview: nil, error: "Unknown action: \(req.action)"))
     }
 
-    // One-shot for route actions only: the extension opens a new host per message.
-    if req.action == "route" { break }
+    // One-shot except for previews: the extension opens a new host per message.
+    if req.action != "preview" { break }
 }

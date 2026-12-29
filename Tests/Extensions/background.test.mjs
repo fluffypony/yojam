@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test } from "node:test";
 const event = () => ({ listeners: [], addListener(listener) { this.listeners.push(listener); } });
 let resolveSettings;
 let navigations;
+let returned; // links that the extension reports as possibly opened by Yojam
 let sequence = 0;
 
 const FIREFOX = { getBrowserInfo: async () => ({ name: "Firefox" }) };
@@ -11,12 +12,16 @@ const ORION = {};
 
 beforeEach(() => {
   navigations = [];
+  returned = [];
   globalThis.browser = { runtime: FIREFOX, contextualIdentities: { query: async () => [] } };
   const settings = new Promise(resolve => { resolveSettings = resolve; });
   globalThis.chrome = {
     runtime: { getURL: path => `moz-extension://test/${path}`,
       onStartup: event(), onInstalled: event(), onMessage: event(),
-      sendNativeMessage: async () => ({ ok: true }) },
+      sendNativeMessage: async (_host, { action, url }) => {
+        if (action === "returned") returned.push(url);
+        return { ok: true };
+      } },
     storage: { local: { get: () => settings }, onChanged: event() },
     webNavigation: { onBeforeNavigate: event(), onCommitted: event(), onCompleted: event(),
       onErrorOccurred: event() },
@@ -174,13 +179,31 @@ const storageArea = (data = {}) => ({
 });
 
 test("a link Yojam hands back loads in its new tab, once", async () => {
+  // The user can have opened that tab, so in Firefox the extension asks Yojam.
+  for (const [runtime, reported] of [[FIREFOX, 1], [ORION, 0]]) {
+    browser.runtime = runtime;
+    navigations = [];
+    returned = [];
+    chrome.webNavigation.onBeforeNavigate = event();
+    const navigate = await loadWorker();
+    resolveSettings({ alwaysRoute: true });
+    await route(navigate, 1);
+    await route(navigate, 2);
+    assert.equal(navigations.length, 1);
+    assert.equal(returned.length, reported);
+    await route(navigate, 3);
+    assert.equal(navigations.length, 2);
+    assert.equal(returned.length, reported);
+  }
+});
+
+test("without the native host a link Yojam hands back still loads", async () => {
+  chrome.runtime.sendNativeMessage = async () => { throw new Error("no such host"); };
   const navigate = await loadWorker();
   resolveSettings({ alwaysRoute: true });
   await route(navigate, 1);
   await route(navigate, 2);
   assert.equal(navigations.length, 1);
-  await route(navigate, 3);
-  assert.equal(navigations.length, 2);
 });
 
 /** Sends events: [seconds, tab, "before" | "committed" | "completed" | "error", url]. */
@@ -239,13 +262,15 @@ const recordings = {
 };
 for (const [name, events] of Object.entries(recordings)) {
   test(`Yojam gets a link once: ${name}`, async t => {
-    assert.deepEqual(await play(t, events), [[1, events[0][3]]]);
+    const link = events[0][3];
+    assert.deepEqual(await play(t, events), [[1, link]]);
+    assert.deepEqual(returned, events.some(([, tab]) => tab === 2) ? [link] : []);
   });
 }
 
 test("a suspended event page still knows what the tabs load", async t => {
   chrome.storage.session = storageArea();
-  const [clicked, blank, returned, ...rest] = recordings["a slow page that moves the tab to another process"];
+  const [clicked, blank, back, ...rest] = recordings["a slow page that moves the tab to another process"];
   const late = rest.map(([seconds, ...event]) => [seconds + 40, ...event]);
   const restart = async () => {
     for (const name of Object.keys(chrome.webNavigation)) chrome.webNavigation[name] = event();
@@ -253,7 +278,8 @@ test("a suspended event page still knows what the tabs load", async t => {
   };
   const pause = [0, 0, "restart"];
   assert.deepEqual(
-    await play(t, [clicked, pause, blank, returned, pause, ...late], restart), [[1, page]]);
+    await play(t, [clicked, pause, blank, back, pause, ...late], restart), [[1, page]]);
+  assert.deepEqual(returned, [page]);
 });
 
 for (const end of ["committed", "completed", "error"]) {

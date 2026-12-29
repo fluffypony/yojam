@@ -8,7 +8,8 @@ import Foundation
 /// yojam://open?url=<percent-encoded>           // alias for route
 /// yojam://settings                             // open Preferences window
 /// ```
-/// Always Route in the Firefox extension adds `auto=1`.
+/// Always Route in the Firefox extension adds `auto=1`. The native messaging host
+/// adds `auto=returned` to a link that Yojam may have opened in Firefox.
 public enum YojamCommand: Sendable {
     case route(IncomingLinkRequest)
     case openSettings
@@ -62,9 +63,7 @@ public enum YojamCommand: Sendable {
 
             var metadata: [String: String] = [:]
             if let container, !container.isEmpty { metadata["container"] = container }
-            if queryItems.contains(where: { $0.name == "auto" && $0.value == "1" }) {
-                metadata["automatic"] = "1"
-            }
+            metadata["automatic"] = queryItems.first(where: { $0.name == "auto" })?.value
 
             let request = IncomingLinkRequest(
                 url: targetURL,
@@ -90,7 +89,8 @@ public enum YojamCommand: Sendable {
         browser: String? = nil,
         pick: Bool = false,
         privateWindow: Bool = false,
-        container: String? = nil
+        container: String? = nil,
+        auto: String? = nil
     ) -> URL? {
         var components = URLComponents()
         components.scheme = "yojam"
@@ -107,6 +107,7 @@ public enum YojamCommand: Sendable {
         if let container, !container.isEmpty {
             items.append(URLQueryItem(name: "container", value: container))
         }
+        if let auto { items.append(URLQueryItem(name: "auto", value: auto)) }
         components.queryItems = items
         return components.url
     }
