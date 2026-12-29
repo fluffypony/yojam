@@ -332,8 +332,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Single entry point for all ingress paths. Queues requests during cold
     /// launch, then routes them once subsystems are ready.
     private func enqueueOrHandle(_ request: IncomingLinkRequest) {
-        guard authenticationSessionIsActive(for: request),
-              !linksOpenedInFirefox.takeReturn(request) else { return }
+        guard authenticationSessionIsActive(for: request) else { return }
+        guard !linksOpenedInFirefox.takeReturn(request) else {
+            // macOS can make Yojam the active app to hand over a link.
+            if NSApp.isActive, pickerPanel == nil { workspaceObserver?.previousApp?.activate() }
+            return
+        }
         prepareForExternalRoutingRequest()
 
         guard isFinishedLaunching else {
@@ -606,11 +610,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showPicker(_ request: PickerRequest) {
         pickerAuthenticationSessionID = request.authenticationSessionID
+        // After Esc or a copy, the user goes on in the app that was active before.
+        var returnsFocus = true
         let panel = PickerPanel(
             request: request,
             queue: pickerQueue,
             settingsStore: settingsStore,
             onSelect: { [weak self] entry in
+                returnsFocus = false
                 guard let self else { return }
                 if let sessionID = request.authenticationSessionID,
                    self.pickerAuthenticationSessionID == sessionID {
@@ -625,17 +632,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.clipboardMonitor?.updateExpectedChangeCount()
             },
             onLeave: { [weak self] in
+                returnsFocus = false
                 for waiting in self?.pickerQueue.removeWaiting() ?? [] {
                     guard let sessionID = waiting.authenticationSessionID else { continue }
                     self?.cancelAuthenticationSessionFromPicker(id: sessionID)
                 }
             },
-            onDismiss: { [weak self] in self?.pickerDidClose() })
+            onDismiss: { [weak self] in self?.pickerDidClose(returnsFocus: returnsFocus) })
         pickerPanel = panel
         panel.showAtCursor()
     }
 
-    private func pickerDidClose() {
+    private func pickerDidClose(returnsFocus: Bool) {
         let cancelledSessionID = pickerAuthenticationSessionID
         pickerPanel = nil
         pickerAuthenticationSessionID = nil
@@ -646,13 +654,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showPicker(next)
             return
         }
-        if NSApp.activationPolicy() == .regular {
-            let prefsOpen = NSApp.windows.contains { window in
-                window.identifier == AppDelegate.settingsWindowIdentifier
-                    && window.isVisible
-            }
-            if !prefsOpen { NSApp.setActivationPolicy(.accessory) }
+        let prefsOpen = NSApp.windows.contains { window in
+            window.identifier == AppDelegate.settingsWindowIdentifier
+                && window.isVisible
         }
+        guard !prefsOpen else { return }
+        if NSApp.activationPolicy() == .regular { NSApp.setActivationPolicy(.accessory) }
+        if returnsFocus, NSApp.isActive { workspaceObserver?.previousApp?.activate() }
     }
 
     private func beginAuthenticationSession(id: UUID, request: IncomingLinkRequest) {
