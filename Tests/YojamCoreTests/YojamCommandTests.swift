@@ -165,4 +165,18 @@ final class YojamCommandTests: XCTestCase {
             XCTFail("Expected .route command")
         }
     }
+
+    func testBuildRoutePreservesPlusAndPercentEscapes() throws {
+        for target in [
+            "https://google.com/search?q=swift+actors",
+            "https://example.com/a+b?x=%2B&y=a%20b#f+g",
+            "mailto:john+tag@example.com",
+        ] {
+            let route = try XCTUnwrap(YojamCommand.buildRoute(target: URL(string: target)!))
+            guard case .route(let request)? = YojamCommand.parse(route) else {
+                return XCTFail("Should parse \(route)")
+            }
+            XCTAssertEqual(request.url.absoluteString, target)
+        }
+    }
 }

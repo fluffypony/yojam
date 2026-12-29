@@ -91,11 +91,10 @@ public enum YojamCommand: Sendable {
         var components = URLComponents()
         components.scheme = "yojam"
         components.host = "route"
-        // R6: URLQueryItem encodes most characters but not `+`, which round-trips
-        // to space. Pre-encode only `+` before handing to URLQueryItem.
-        let targetString = target.absoluteString.replacingOccurrences(of: "+", with: "%2B")
+        // URLQueryItem escapes `%` and leaves `+` alone, which `parse` reads
+        // back unchanged. Escaping `+` here would double-encode it.
         var items: [URLQueryItem] = [
-            URLQueryItem(name: "url", value: targetString)
+            URLQueryItem(name: "url", value: target.absoluteString)
         ]
         if let source { items.append(URLQueryItem(name: "source", value: source)) }
         if let browser { items.append(URLQueryItem(name: "browser", value: browser)) }
