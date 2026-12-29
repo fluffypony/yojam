@@ -767,6 +767,18 @@ final class SettingsStore: ObservableObject {
                 )
             )
         }
+        // Releases up to 1.2.0 wrote installation dates to the file, and switched
+        // a built-in rule off when its app was missing. RuleEngine undoes that for
+        // rules without a date. In any other file the user switched the rule off.
+        let entries = imported.browsers + imported.emailClients + imported.phoneClients
+        if !entries.contains(where: { $0.lastSeenAt != nil }) {
+            for index in imported.rules.indices
+                where imported.rules[index].isBuiltIn
+                    && !imported.rules[index].enabled
+                    && imported.rules[index].lastModifiedAt == nil {
+                imported.rules[index].lastModifiedAt = Date()
+            }
+        }
         imported.browsers = preservingLocalBrowserState(
             in: imported.browsers, local: loadBrowsers())
         imported.emailClients = preservingLocalBrowserState(

@@ -432,6 +432,31 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(try Data(contentsOf: path), edited)
     }
 
+    @MainActor
+    func testABuiltInRuleSwitchedOffInTheFileStaysOff() throws {
+        let store = makeSettingsStore()
+        let path = configDirectory.appendingPathComponent("config.json")
+        makeConfigFileManager(settingsStore: store).start()
+        var edited = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        let id = BuiltInRules.all[0].id
+        edited.rules[try XCTUnwrap(edited.rules.firstIndex { $0.id == id })].enabled = false
+        try JSONEncoder().encode(edited).write(to: path)
+
+        let engine = RuleEngine(settingsStore: store)
+        makeConfigFileManager(settingsStore: store, onImport: { engine.reloadRules() }).start()
+
+        XCTAssertEqual(engine.rules.first { $0.id == id }?.enabled, false)
+        XCTAssertEqual(RuleEngine(settingsStore: store).rules.first { $0.id == id }?.enabled, false)
+
+        // A hand-kept file that this Mac uses for the first time.
+        engine.toggleRule(id)
+        let ownPath = configDirectory.appendingPathComponent("own.json")
+        try JSONEncoder().encode(edited).write(to: ownPath)
+        store.configFilePath = ownPath.path
+        makeConfigFileManager(settingsStore: store, onImport: { engine.reloadRules() }).start()
+        XCTAssertEqual(engine.rules.first { $0.id == id }?.enabled, false)
+    }
+
     /// A config file can be older than the cloud copy. Importing it at launch
     /// must not let the first push erase what the file lacks.
     @MainActor

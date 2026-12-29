@@ -825,6 +825,9 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
             mirror.rules.firstIndex { $0.id == builtInId })
         mirror.rules[mirrorIndex].enabled = false
         mirror.rules[mirrorIndex].lastModifiedAt = nil
+        // Only releases up to 1.2.0 wrote installation dates to the file.
+        mirror.browsers.append(BrowserEntry(
+            bundleIdentifier: "com.example.browser", displayName: "Example", lastSeenAt: Date()))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(mirror).write(to: path, options: .atomic)
