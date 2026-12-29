@@ -79,6 +79,8 @@ final class PickerPanel: NSPanel {
         self.hasShadow = true
         self.hidesOnDeactivate = false
         self.isMovableByWindowBackground = false
+        // Links still arrive while one of Yojam's own dialogs is open.
+        self.worksWhenModal = true
         self.collectionBehavior = [
             .canJoinAllSpaces, .fullScreenAuxiliary,
         ]
