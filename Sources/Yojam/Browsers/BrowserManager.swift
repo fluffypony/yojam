@@ -50,6 +50,8 @@ final class BrowserManager: ObservableObject {
     }
 
     private func performInitialDetection() {
+        // A list built from scratch (first launch, Re-detect) starts clean.
+        settingsStore.forgetRemovedBrowsers()
         let httpHandlers = NSWorkspace.shared.urlsForApplications(
             toOpen: URL(string: "https://example.com")!)
         var position = 0
@@ -384,7 +386,8 @@ final class BrowserManager: ObservableObject {
         let entry = BrowserEntry(
             bundleIdentifier: bundleId, displayName: name, source: .suggested
         )
-        if KnownAppAllowlist.browsers.contains(bundleId) {
+        if KnownAppAllowlist.browsers.contains(bundleId),
+           !settingsStore.removedBrowserBundleIds.contains(bundleId) {
             addBrowser(entry)
         } else if !suggestedBrowsers.contains(where: {
             $0.bundleIdentifier == bundleId

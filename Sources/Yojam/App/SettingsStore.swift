@@ -125,6 +125,9 @@ final class SettingsStore: ObservableObject {
         // Install location + version for which we last asked pbs to rescan
         // Services. Keeps NSUpdateDynamicServices() to one call per install.
         static let lastServicesRegistrationKey = "lastServicesRegistrationKey"
+        // Apps removed from the browser list on this Mac. Detection only
+        // suggests these, so a removal survives the next scan.
+        static let removedBrowserBundleIds = "removedBrowserBundleIds"
     }
 
     private struct RewriteRuleDeduplicationKey: Hashable {
@@ -521,7 +524,20 @@ final class SettingsStore: ObservableObject {
 
     // MARK: - Complex Data Persistence
 
+    var removedBrowserBundleIds: Set<String> {
+        Set(defaults.stringArray(forKey: Keys.removedBrowserBundleIds) ?? [])
+    }
+
+    func forgetRemovedBrowsers() {
+        defaults.removeObject(forKey: Keys.removedBrowserBundleIds)
+    }
+
     func saveBrowsers(_ browsers: [BrowserEntry]) {
+        let kept = Set(browsers.map(\.bundleIdentifier))
+        let removed = removedBrowserBundleIds
+            .union(loadBrowsers().map(\.bundleIdentifier))
+            .subtracting(kept)
+        defaults.set(removed.sorted(), forKey: Keys.removedBrowserBundleIds)
         do {
             let data = try JSONEncoder().encode(browsers)
             sharedDefaults.set(data, forKey: Keys.browsers)

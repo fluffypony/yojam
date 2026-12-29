@@ -40,4 +40,30 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
             from: XCTUnwrap(cloud.data(forKey: "sync_browsers")))
         XCTAssertTrue(pushed.contains { $0.browser.displayName == "Cloud" })
     }
+
+    @MainActor
+    func testRemovedBrowserIsOnlySuggestedWhenDetectedAgain() {
+        let store = makeSettingsStore()
+        store.saveEmailClients([])
+        store.savePhoneClients([])
+        store.saveBrowsers([
+            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome"),
+            BrowserEntry(bundleIdentifier: "com.apple.Safari", displayName: "Safari", position: 1)
+        ])
+        let manager = BrowserManager(settingsStore: store)
+        manager.removeBrowser(at: 1)
+
+        // A later launch reads the same stores and detects Safari again.
+        let relaunched = BrowserManager(settingsStore: makeSettingsStore())
+        let safari = URL(fileURLWithPath: "/Applications/Safari.app")
+        relaunched.handleAppInstalled(bundleId: "com.apple.Safari", appURL: safari)
+
+        XCTAssertEqual(relaunched.browsers.map(\.bundleIdentifier), ["com.google.Chrome"])
+        XCTAssertEqual(relaunched.suggestedBrowsers.filter { $0.profileId == nil }.map(\.bundleIdentifier),
+                       ["com.apple.Safari"])
+
+        // Adding it back forgets the removal.
+        relaunched.confirmSuggested(relaunched.suggestedBrowsers.first { $0.profileId == nil }!)
+        XCTAssertTrue(store.removedBrowserBundleIds.isEmpty)
+    }
 }
