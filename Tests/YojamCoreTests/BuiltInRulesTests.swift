@@ -6,6 +6,13 @@ final class BuiltInRulesTests: XCTestCase {
         RuleMatcher.firstMatch(url: URL(string: url)!, rules: rules)?.rule.targetBundleId
     }
 
+    func testFigmaBoardsSlidesAndWhatsAppGroupInvitesHaveRules() {
+        XCTAssertEqual(target("https://www.figma.com/board/abc/Plan"), "com.figma.Desktop")
+        XCTAssertEqual(target("https://figma.com/slides/abc/Talk"), "com.figma.Desktop")
+        XCTAssertNil(target("https://notfigma.com/board/abc"))
+        XCTAssertEqual(target("https://chat.whatsapp.com/AbCdEf"), "net.whatsapp.WhatsApp")
+    }
+
     func testZoomRulesMatchOnlyZoomHosts() {
         for url in [
             "https://zoom.us/j/123", "https://us02web.zoom.us/j/123?pwd=x",

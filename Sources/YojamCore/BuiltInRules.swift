@@ -31,6 +31,8 @@ public enum BuiltInRules {
         UUID(uuidString: "550e8400-e29b-41d4-a716-446655440002")!: "zoom.us/my/",
     ]
 
+    private static let figmaHost = #"^https?://([a-z0-9-]+\.)*figma\.com(:[0-9]+)?"#
+
     public static let all: [Rule] = [
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440001")!,
              name: "Zoom Meetings", matchType: .regex, pattern: zoomHost + "/[jw]/",
@@ -88,6 +90,14 @@ public enum BuiltInRules {
              name: "Figma (Design)", matchType: .urlContains, pattern: "figma.com/design/",
              targetBundleId: "com.figma.Desktop", targetAppName: "Figma",
              isBuiltIn: true, priority: 113),
+        Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-44665544001d")!,
+             name: "Figma (FigJam)", matchType: .regex, pattern: figmaHost + "/board/",
+             targetBundleId: "com.figma.Desktop", targetAppName: "Figma",
+             isBuiltIn: true, priority: 121),
+        Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-44665544001e")!,
+             name: "Figma (Slides)", matchType: .regex, pattern: figmaHost + "/slides/",
+             targetBundleId: "com.figma.Desktop", targetAppName: "Figma",
+             isBuiltIn: true, priority: 122),
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-44665544000e")!,
              name: "Linear", matchType: .domainSuffix, pattern: "linear.app",
              targetBundleId: "com.linear", targetAppName: "Linear",
@@ -108,6 +118,10 @@ public enum BuiltInRules {
              name: "WhatsApp (API)", matchType: .domainSuffix, pattern: "api.whatsapp.com",
              targetBundleId: "net.whatsapp.WhatsApp", targetAppName: "WhatsApp",
              isBuiltIn: true, priority: 118),
+        Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-44665544001f")!,
+             name: "WhatsApp (group invite)", matchType: .domain, pattern: "chat.whatsapp.com",
+             targetBundleId: "net.whatsapp.WhatsApp", targetAppName: "WhatsApp",
+             isBuiltIn: true, priority: 128),
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440012")!,
              name: "Signal", matchType: .domain, pattern: "signal.me",
              targetBundleId: "org.whispersystems.signal-desktop", targetAppName: "Signal",
