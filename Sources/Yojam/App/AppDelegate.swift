@@ -722,14 +722,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // click's modifiers. Sample the current global state immediately;
         // callers should keep Shift held until Yojam receives the request.
         let modifiers = NSEvent.modifierFlags
-        guard let urlString = event.paramDescriptor(
-            forKeyword: keyDirectObject)?.stringValue,
-              let url = URL(string: urlString) else { return }
+        let sourceAppBundleId = SourceAppResolver.resolveSourceApp(from: event)
+        for link in Self.links(in: event) {
+            handleLink(link, sourceAppBundleId: sourceAppBundleId, modifiers: modifiers)
+        }
+    }
 
+    /// macOS sends one event for each link, but another sender can put several
+    /// into one event as a list.
+    nonisolated static func links(in event: NSAppleEventDescriptor) -> [URL] {
+        guard let object = event.paramDescriptor(forKeyword: keyDirectObject) else { return [] }
+        let items = object.descriptorType == typeAEList
+            ? (0..<object.numberOfItems).map { object.atIndex($0 + 1) }
+            : [object]
+        return items.compactMap { $0?.stringValue }.compactMap { URL(string: $0) }
+    }
+
+    private func handleLink(
+        _ url: URL, sourceAppBundleId: String?, modifiers: NSEvent.ModifierFlags
+    ) {
         // Handle yojam:// scheme before anything else
         if url.scheme?.lowercased() == "yojam" {
             guard let command = YojamCommand.parse(url) else {
-                YojamLogger.shared.log("Rejected malformed yojam:// URL: \(url)")
+                YojamLogger.shared.log(
+                    "Rejected malformed yojam:// URL: \(YojamLogger.sanitize(url))")
                 return
             }
             switch command {
@@ -741,17 +757,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let sourceAppBundleId = SourceAppResolver.resolveSourceApp(
-            from: event)
-
-        let request = IncomingLinkRequest(
+        enqueueOrHandle(IncomingLinkRequest(
             url: url,
             sourceAppBundleId: sourceAppBundleId,
             origin: .defaultHandler,
-            modifierFlags: modifiers.rawValue
-        )
-
-        enqueueOrHandle(request)
+            modifierFlags: modifiers.rawValue))
     }
 
     /// Handles file open events from Finder (e.g. double-clicking an .html
@@ -1290,7 +1300,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let yojamBundleId = Bundle.main.bundleIdentifier
         guard let appURL = NSWorkspace.shared.urlsForApplications(toOpen: url)
             .first(where: { Bundle(url: $0)?.bundleIdentifier != yojamBundleId }) else {
-            YojamLogger.shared.log("No non-Yojam phone handler available for \(url.absoluteString)")
+            YojamLogger.shared.log("No phone app other than Yojam is available")
             return
         }
         let config = NSWorkspace.OpenConfiguration()
