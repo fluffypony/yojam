@@ -147,6 +147,19 @@ final class BrowserManager: ObservableObject {
         settingsStore.savePhoneClients(phoneClients)
     }
 
+    /// Throw the lists away and detect again. This manager does the work, so
+    /// the asynchronous profile scan still has somewhere to report to.
+    func redetect() {
+        browsers = []
+        suggestedBrowsers = []
+        emailClients = []
+        phoneClients = []
+        performInitialDetection()
+        addDefaultEmailClients()
+        addDefaultPhoneClients()
+        refreshProfileSuggestions()
+    }
+
     // MARK: - CRUD
 
     func addBrowser(_ entry: BrowserEntry) {

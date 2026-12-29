@@ -46,7 +46,7 @@ struct AdvancedTab: View {
         }
         .background(Theme.bgApp)
         .alert("Re-detect browsers?", isPresented: $showingResetBrowsersAlert) {
-            Button("Re-detect", role: .destructive) { redetectBrowsers() }
+            Button("Re-detect", role: .destructive) { browserManager.redetect() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Clears all browser and email client data and re-detects from scratch.")
@@ -512,29 +512,11 @@ struct AdvancedTab: View {
         }
     }
 
-    private func redetectBrowsers() {
-        settingsStore.saveBrowsers([])
-        settingsStore.saveEmailClients([])
-        settingsStore.savePhoneClients([])
-        settingsStore.sharedStore.defaults.removeObject(forKey: "browsers")
-        settingsStore.sharedStore.defaults.removeObject(forKey: "emailClients")
-        settingsStore.sharedStore.defaults.removeObject(forKey: "phoneClients")
-        browserManager.browsers = []
-        browserManager.suggestedBrowsers = []
-        browserManager.emailClients = []
-        browserManager.phoneClients = []
-        let fresh = BrowserManager(settingsStore: settingsStore)
-        browserManager.browsers = fresh.browsers
-        browserManager.emailClients = fresh.emailClients
-        browserManager.phoneClients = fresh.phoneClients
-        browserManager.suggestedBrowsers = fresh.suggestedBrowsers
-    }
-
     private func resetAll() {
         settingsStore.resetToDefaults()
         routingSuggestionEngine.clearAll()
         recentURLsManager.clear()
-        redetectBrowsers()
+        browserManager.redetect()
         ruleEngine.reloadRules()
     }
 }
