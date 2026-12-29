@@ -865,15 +865,31 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
 
     /// Releases up to 1.1.4 had no phone clients, and 1.0.1 no deleted rules.
     @MainActor
-    func testAListThatAnImportedFileLacksStaysAsItIs() throws {
+    func testWhatAnImportedFileLacksStaysAsItIs() throws {
         let store = makeSettingsStore()
+        store.activationMode = .holdShift
+        store.defaultSelectionBehavior = .lastUsed
+        store.verticalThreshold = 12
+        store.soundEffectsEnabled = true
+        store.launchAtLogin = true
+        store.globalUTMStrippingEnabled = true
+        store.shortlinkResolutionEnabled = true
+        store.clipboardMonitoringEnabled = true
+        store.iCloudSyncEnabled = true
+        store.debugLoggingEnabled = true
+        store.periodicRescanInterval = 600
+        store.pickerLayout = .bigHorizontal
+        store.pickerDirectionOverride = .rtl
+        store.recentURLRetention = .timed
+        store.recentURLRetentionMinutes = 5
         let client = BrowserEntry(bundleIdentifier: "com.example.client", displayName: "Client")
         let rewrite = URLRewriteRule(
             name: "mine", matchPattern: "a", replacement: "b", scope: .global)
         store.saveEmailClients([client])
         store.savePhoneClients([client])
         store.saveGlobalRewriteRules([rewrite])
-        store.suppressedClipboardDomains = ["a.example"]
+        // More than a file may bring.
+        store.suppressedClipboardDomains = (0...1000).map { "\($0).example" }
         store.utmStripList = ["mine"]
         store.addDeletedBuiltInRuleId(BuiltInRules.all[0].id)
         store.sharedStore.defaults.set(
@@ -882,11 +898,9 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
         let before = try store.exportConfigMirrorJSON()
         var file = try XCTUnwrap(
             JSONSerialization.jsonObject(with: store.exportJSON()) as? [String: Any])
+        file = file.filter { ["version", "browsers", "rules"].contains($0.key) }
         file["emailClients"] = NSNull()
-        for key in ["phoneClients", "globalRewriteRules", "suppressedClipboardDomains",
-                    "utmStripList", "deletedBuiltInRuleIds", "learnedDomainPreferences"] {
-            file[key] = nil
-        }
+        file["iCloudSync"] = NSNull()
 
         try store.importJSON(try JSONSerialization.data(withJSONObject: file))
 

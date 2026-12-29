@@ -927,8 +927,8 @@ final class SettingsStore: ObservableObject {
         })
     }
 
-    /// An older release did not export all lists. One that is missing in the file
-    /// stays as it is.
+    /// An older release did not export all settings. One that is missing in the
+    /// file stays as it is.
     private func completed(_ file: SettingsExport) -> SettingsExport {
         let current = makeSettingsExport()
         var result = file
@@ -937,6 +937,22 @@ final class SettingsStore: ObservableObject {
         ) {
             if !file.decodedKeys.contains(key) { result[keyPath: value] = current[keyPath: value] }
         }
+        keep(\.activationMode, .activationMode)
+        keep(\.defaultSelection, .defaultSelection)
+        keep(\.verticalThreshold, .verticalThreshold)
+        keep(\.soundEffects, .soundEffects)
+        keep(\.launchAtLogin, .launchAtLogin)
+        keep(\.globalUTMStripping, .globalUTMStripping)
+        keep(\.clipboardMonitoring, .clipboardMonitoring)
+        keep(\.iCloudSync, .iCloudSync)
+        keep(\.debugLoggingEnabled, .debugLoggingEnabled)
+        keep(\.periodicRescanInterval, .periodicRescanInterval)
+        keep(\.pickerLayout, .pickerLayout)
+        if !file.decodedKeys.contains(.pickerInvertOrder) {
+            keep(\.pickerDirectionOverride, .pickerDirectionOverride)
+        }
+        keep(\.recentURLRetention, .recentURLRetention)
+        keep(\.recentURLRetentionMinutes, .recentURLRetentionMinutes)
         keep(\.shortlinkResolutionEnabled, .shortlinkResolutionEnabled)
         keep(\.shortlinkResolutionHosts, .shortlinkResolutionHosts)
         keep(\.shortlinkResolutionMode, .shortlinkResolutionMode)
@@ -1075,10 +1091,9 @@ final class SettingsStore: ObservableObject {
         if utmStripList != imported.utmStripList {
             utmStripList = imported.utmStripList
         }
-        // Clamp to prevent clipboard-check O(n) blow-up
-        let importedSuppressedDomains = Array(imported.suppressedClipboardDomains.prefix(1000))
-        if suppressedClipboardDomains != importedSuppressedDomains {
-            suppressedClipboardDomains = importedSuppressedDomains
+        if suppressedClipboardDomains != imported.suppressedClipboardDomains {
+            // Clamp to prevent clipboard-check O(n) blow-up
+            suppressedClipboardDomains = Array(imported.suppressedClipboardDomains.prefix(1000))
         }
         // Always restore learned domain preferences, even when empty, so
         // importing a config with `{}` clears stale state.
