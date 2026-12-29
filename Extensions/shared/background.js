@@ -104,7 +104,7 @@ if (supportsAutomaticRouting) {
         const parsed = new URL(d.url);
         const container = parsed.searchParams.get("c");
         const target = parsed.searchParams.get("u");
-        if (container && target) {
+        if (container && /^https?:\/\//i.test(target)) {
           const ok = await openInContainer(target, container);
           if (ok) {
             chrome.tabs.remove(d.tabId);

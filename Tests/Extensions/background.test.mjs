@@ -210,3 +210,25 @@ test("a restarted event page still recognises a handed back link", async () => {
   assert.equal(navigations.length, 1);
   assert.deepEqual(session.data, {});
 });
+
+const bridge = target =>
+  `https://yojam-container.invalid/open?c=Work&u=${encodeURIComponent(target)}`;
+
+test("the container bridge opens only web addresses", async () => {
+  const opened = [];
+  browser.contextualIdentities.query = async () => [{ cookieStoreId: "firefox-container-2" }];
+  browser.tabs = {
+    create: async properties => { opened.push(properties); return { id: 9 }; },
+    update: async (id, properties) => opened.push(properties),
+    remove: async () => {},
+  };
+  chrome.tabs.remove = () => {};
+  const navigate = await loadWorker();
+  for (const target of ["yojam://route?url=https%3A%2F%2Fexample.com", "file:///etc/hosts",
+    "about:config", "/options.html"]) {
+    await route(navigate, 5, bridge(target));
+  }
+  assert.deepEqual(opened, []);
+  assert.equal(navigations.length, 4);
+  assert.ok(navigations.every(n => n.url.endsWith("/container-error.html")));
+});
