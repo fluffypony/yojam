@@ -148,10 +148,23 @@ public enum BuiltInRules {
              isBuiltIn: true, priority: 125),
     ]
 
+    /// A saved rule, with the parts that an older version got wrong replaced.
+    public static func current(_ rule: Rule) -> Rule {
+        guard rule.isBuiltIn, let builtIn = all.first(where: { $0.id == rule.id }) else { return rule }
+        // It shipped with the wrong bundle id. The new rule targets the right app
+        // and is on again.
+        if rule.targetBundleId == bundleIdCorrections[rule.id] { return builtIn }
+        guard rule.matchType == .urlContains, rule.pattern == replacedPatterns[rule.id]
+        else { return rule }
+        var corrected = rule
+        corrected.matchType = builtIn.matchType
+        corrected.pattern = builtIn.pattern
+        return corrected
+    }
+
     /// The rules in effect, given what is stored. `saved` is nil when no rules
     /// were ever saved or they cannot be read.
     public static func merged(saved: [Rule]?, deletedIds: Set<UUID>) -> [Rule] {
-        let canonical = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
         var merged: [Rule] = []
         var seenIds = Set<UUID>()
         // Drop built-ins that are tombstoned (either baked-in removedIds or user-deleted).
@@ -160,25 +173,7 @@ public enum BuiltInRules {
                 continue
             }
             seenIds.insert(rule.id)
-            // One-shot fix for built-ins that shipped with the wrong bundle id.
-            // Replace with the current canonical built-in so the rule targets
-            // the right app and gets re-enabled.
-            if rule.isBuiltIn,
-               let badBundleId = bundleIdCorrections[rule.id],
-               rule.targetBundleId == badBundleId,
-               let replacement = canonical[rule.id] {
-                merged.append(replacement)
-                continue
-            }
-            var current = rule
-            if rule.isBuiltIn,
-               rule.matchType == .urlContains,
-               rule.pattern == replacedPatterns[rule.id],
-               let replacement = canonical[rule.id] {
-                current.matchType = replacement.matchType
-                current.pattern = replacement.pattern
-            }
-            merged.append(current)
+            merged.append(current(rule))
         }
         // Append brand-new built-in rules the user hasn't seen yet and hasn't deleted.
         // Rules saved by an older version come first, so that an update takes no

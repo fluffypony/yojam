@@ -769,18 +769,30 @@ final class SettingsStore: ObservableObject {
     func importConfigMirrorJSON(_ data: Data, isEdit: Bool = false) throws {
         var imported = try JSONDecoder().decode(SettingsExport.self, from: data)
         guard imported.isCompleteConfigMirror else { throw Self.notAnExport }
+        imported.rules = imported.rules.map(BuiltInRules.current)
+        imported.globalRewriteRules = imported.globalRewriteRules.map(BuiltInRewriteRules.current)
         // Releases up to 1.2.0 wrote version 5 with installation dates, and switched
-        // a built-in rule off when its app was missing. RuleEngine undoes that for
-        // rules without a date. In any other file the user switched the rule off.
+        // a built-in rule off when its app was missing. In any other file the user
+        // switched the rule off, which RuleEngine knows by the date.
         let entries = imported.browsers + imported.emailClients + imported.phoneClients
-        if imported.version > 5 || !entries.contains(where: { $0.lastSeenAt != nil }) {
-            for index in imported.rules.indices
-                where imported.rules[index].isBuiltIn
-                    && !imported.rules[index].enabled
-                    && imported.rules[index].lastModifiedAt == nil {
+        let switchesOffMissingApps = imported.version <= 5
+            && entries.contains { $0.lastSeenAt != nil }
+        for index in imported.rules.indices
+            where imported.rules[index].isBuiltIn
+                && !imported.rules[index].enabled
+                && imported.rules[index].lastModifiedAt == nil {
+            if switchesOffMissingApps {
+                imported.rules[index].enabled = true
+            } else {
                 imported.rules[index].lastModifiedAt = Date()
             }
         }
+        imported.browsers = preservingLocalBrowserState(
+            in: imported.browsers, local: loadBrowsers())
+        imported.emailClients = preservingLocalBrowserState(
+            in: imported.emailClients, local: loadEmailClients())
+        imported.phoneClients = preservingLocalBrowserState(
+            in: imported.phoneClients, local: loadPhoneClients())
         imported.browsers = preservingLocalBrowserState(
             in: imported.browsers, local: loadBrowsers())
         imported.emailClients = preservingLocalBrowserState(

@@ -863,6 +863,34 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
         XCTAssertTrue(store.loadRules().contains { $0.name == "mine" })
     }
 
+    /// An older release can replace the file while Yojam runs. What this release
+    /// repairs in it is not an edit by the user.
+    @MainActor
+    func testWhatAnOlderReleaseWroteCountsAsNoEdit() throws {
+        let store = makeSettingsStore()
+        let engine = RuleEngine(settingsStore: store)
+        var mirror = try JSONDecoder().decode(
+            SettingsExport.self, from: store.exportConfigMirrorJSON())
+        let zoom = try XCTUnwrap(mirror.rules.firstIndex { $0.name == "Zoom Meetings" })
+        mirror.rules[zoom].matchType = .urlContains
+        mirror.rules[zoom].pattern = "zoom.us/j/"
+        mirror.globalRewriteRules[0].matchPattern.removeFirst()
+        mirror.browsers = [BrowserEntry(
+            bundleIdentifier: "com.example.browser", displayName: "Example", lastSeenAt: Date())]
+        // Up to 1.2.0, Yojam switched a rule off when its app was missing.
+        mirror.rules[zoom + 1].enabled = false
+        var file = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(mirror)) as? [String: Any])
+        file["version"] = 5
+
+        try store.importConfigMirrorJSON(
+            JSONSerialization.data(withJSONObject: file), isEdit: true)
+        engine.reloadRules()
+
+        XCTAssertEqual(engine.rules, BuiltInRules.all)
+        XCTAssertEqual(store.loadGlobalRewriteRules(), BuiltInRewriteRules.all)
+    }
+
     @MainActor
     func testPortableConfigMirrorSortsDeletedBuiltInRuleIds() throws {
         let store = makeSettingsStore()
