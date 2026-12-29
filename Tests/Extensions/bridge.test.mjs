@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { sendToYojam, previewInYojam } from "../../Extensions/shared/yojam-bridge.js";
+import {
+  previewInYojam, reportReturn, routeFromTab, sendToYojam,
+} from "../../Extensions/shared/yojam-bridge.js";
 
 const target = "https://example.com/a%20path?q=one&next=two";
 const source = "com.yojam.source.chrome-extension";
@@ -26,6 +28,7 @@ beforeEach(() => {
         tabs.push(properties);
         return { id: 42, ...properties };
       },
+      update: async (id, properties) => tabs.push({ id, ...properties }),
       remove: async id => removed.push(id),
     },
   };
@@ -43,8 +46,10 @@ test("native success sends the complete request without opening a browser tab", 
 });
 
 test("native rejection preserves the error and never retries the action", async () => {
-  chrome.runtime.sendNativeMessage = async () => ({ ok: false, error: "open failed (1)" });
+  let calls = 0;
+  chrome.runtime.sendNativeMessage = async () => { calls++; return { ok: false, error: "open failed (1)" }; };
   await assert.rejects(sendToYojam(target, source), { message: "open failed (1)" });
+  assert.equal(calls, 1);
   assert.deepEqual(tabs, []);
 });
 
@@ -57,15 +62,39 @@ test("native rejection without a message still fails without a fallback", async 
 test("malformed native replies fail without repeating the request", async () => {
   for (const reply of [undefined, null, [], "ok", {}, { ok: "true" },
     { ok: true, error: "failed" }, { ok: false, error: 5 }]) {
-    chrome.runtime.sendNativeMessage = async () => reply;
+    let calls = 0;
+    chrome.runtime.sendNativeMessage = async () => { calls++; return reply; };
     await assert.rejects(sendToYojam(target, source), { message: "Yojam returned an invalid response." });
+    assert.equal(calls, 1);
+  }
+  assert.deepEqual(tabs, []);
+});
+
+test("a host that does not start gets the same request once more", async () => {
+  // Firefox 156 often fails to start a host after some quiet seconds.
+  const preview = { summary: "Open in Firefox" };
+  for (const [ask, result] of [
+    [sendToYojam, "native"], [routeFromTab], [reportReturn], [previewInYojam, preview],
+  ]) {
+    requests = [];
+    chrome.runtime.sendNativeMessage = async (_host, request) => {
+      requests.push(request);
+      if (requests.length === 1) throw new Error("undefined");
+      return { ok: true, preview };
+    };
+    assert.deepEqual(await ask(target, source), result);
+    await delay(0);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests[1], requests[0]);
   }
   assert.deepEqual(tabs, []);
 });
 
 test("transport failure leaves an active confirmation tab open", async () => {
-  chrome.runtime.sendNativeMessage = async () => { throw new Error("Host not found"); };
+  let calls = 0;
+  chrome.runtime.sendNativeMessage = async () => { calls++; throw new Error("Host not found"); };
   assert.equal(await sendToYojam(target, source, "Work & Personal"), "protocol");
+  assert.equal(calls, 2);
   assert.equal(tabs.length, 1);
   assert.equal(tabs[0].active, true);
   const url = new URL(tabs[0].url);

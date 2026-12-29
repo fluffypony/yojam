@@ -21,8 +21,20 @@ export function buildYojamURL(targetURL, sourceSentinel, container) {
 }
 
 /**
+ * Send a request to the native messaging host, and once more if the call fails.
+ * Firefox 156 often fails to start a host after some quiet seconds, and starts it
+ * when asked again.
+ * @param {object} request - The action and its link.
+ * @returns {Promise<object>} The reply of the host.
+ */
+function askHost(request) {
+  const ask = () => chrome.runtime.sendNativeMessage("org.yojam.host", request);
+  return ask().catch(ask);
+}
+
+/**
  * Two-tier transport strategy:
- * 1. Try native messaging host (Chrome/Firefox only, no prompt, bidirectional).
+ * 1. Try native messaging (no prompt, bidirectional). In Safari the app extension replies.
  * 2. If native messaging is unavailable, open yojam:// in an active tab
  *    and leave it open so the user can complete the browser's confirmation.
  *
@@ -31,12 +43,12 @@ export function buildYojamURL(targetURL, sourceSentinel, container) {
  * @returns {Promise<"native"|"protocol">} The transport used for the request.
  */
 export async function sendToYojam(targetURL, sourceSentinel, container) {
-  // Try native messaging first (Chrome/Firefox only)
+  // Try native messaging first.
   if (typeof chrome !== "undefined" && chrome.runtime?.sendNativeMessage) {
     let response;
     let receivedResponse = false;
     try {
-      response = await chrome.runtime.sendNativeMessage("org.yojam.host", {
+      response = await askHost({
         action: "route",
         url: targetURL,
         source: sourceSentinel,
@@ -44,7 +56,7 @@ export async function sendToYojam(targetURL, sourceSentinel, container) {
       });
       receivedResponse = true;
     } catch (_e) {
-      // Native host not installed — fall through to yojam:// scheme.
+      // The host is missing or gave no reply. Fall through to the yojam:// scheme.
       console.warn(
         "Yojam native host unavailable, falling back to yojam:// scheme"
       );
@@ -92,7 +104,7 @@ export async function sendToYojam(targetURL, sourceSentinel, container) {
  * @param {number} tabId - The tab that loads the link.
  */
 export async function routeFromTab(targetURL, sourceSentinel, tabId) {
-  const response = await chrome.runtime.sendNativeMessage("org.yojam.host", {
+  const response = await askHost({
     action: "automatic",
     url: targetURL,
     source: sourceSentinel,
@@ -114,7 +126,7 @@ export async function routeFromTab(targetURL, sourceSentinel, tabId) {
  * @param {string} sourceSentinel - The source app sentinel identifier.
  */
 export function reportReturn(targetURL, sourceSentinel) {
-  chrome.runtime.sendNativeMessage("org.yojam.host", {
+  askHost({
     action: "returned",
     url: targetURL,
     source: sourceSentinel,
@@ -136,7 +148,7 @@ export async function previewInYojam(targetURL, sourceSentinel) {
   }
   try {
     const resp = await Promise.race([
-      chrome.runtime.sendNativeMessage("org.yojam.host", {
+      askHost({
         action: "preview",
         url: targetURL,
         source: sourceSentinel,
