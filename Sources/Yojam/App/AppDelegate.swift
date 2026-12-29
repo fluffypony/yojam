@@ -334,8 +334,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func enqueueOrHandle(_ request: IncomingLinkRequest) {
         guard authenticationSessionIsActive(for: request) else { return }
         guard !recentlyOpenedLinks.takeReturn(request) else {
-            // macOS can make Yojam the active app to hand over a link.
-            if NSApp.isActive, pickerPanel == nil { workspaceObserver?.previousApp?.activate() }
+            // Yojam became the active app when the tab opened its yojam:// link. A
+            // "returned" link comes from the native messaging host, in the background.
+            if request.metadata["automatic"] != "returned", NSApp.isActive, pickerPanel == nil {
+                workspaceObserver?.previousApp?.activate()
+            }
             return
         }
         prepareForExternalRoutingRequest()
