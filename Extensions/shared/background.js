@@ -105,7 +105,13 @@ async function routeNavigation(d) {
   await chrome.tabs.update(d.tabId, { url: yojamURL });
 }
 
+// Firefox can report one navigation twice.
+const openedBridges = new Map(); // "tabId url" -> expiry timestamp
+
 async function openBridge(d) {
+  const key = `${d.tabId} ${d.url}`;
+  if (openedBridges.get(key) > Date.now()) return;
+  openedBridges.set(key, Date.now() + 3000);
   try {
     const parsed = new URL(d.url);
     const container = parsed.searchParams.get("c");

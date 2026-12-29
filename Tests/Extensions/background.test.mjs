@@ -312,3 +312,10 @@ test("Firefox reads site access at each bridge, not once", async () => {
   await navigate({ frameId: 0, tabId: 6, url: bridge("https://example.com/two") });
   assert.deepEqual(opened, ["https://example.com/one"]);
 });
+
+test("a repeated navigation event opens one container tab", async () => {
+  const { opened, navigate } = await loadFirefoxBridge({ siteAccess: false });
+  const url = bridge("https://example.com/");
+  await Promise.all([1, 2].map(() => navigate({ frameId: 0, tabId: 5, url })));
+  assert.deepEqual(opened, ["https://example.com/"]);
+});
