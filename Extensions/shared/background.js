@@ -92,6 +92,34 @@ async function routeNavigation(d) {
   await chrome.tabs.update(d.tabId, { url: yojamURL });
 }
 
+async function openBridge(d) {
+  try {
+    const parsed = new URL(d.url);
+    const container = parsed.searchParams.get("c");
+    const target = parsed.searchParams.get("u");
+    if (container && /^https?:\/\//i.test(target)) {
+      const ok = await openInContainer(target, container);
+      if (ok) {
+        chrome.tabs.remove(d.tabId);
+      } else {
+        // Fail closed: never load the target outside its requested
+        // container when the identity is missing or unavailable.
+        showContainerError(d.tabId);
+      }
+    } else {
+      showContainerError(d.tabId);
+    }
+  } catch (_) {
+    showContainerError(d.tabId);
+  }
+}
+
+// Only Firefox says which page started a request, so only Firefox can refuse a
+// bridge link from a web page. Orion opens the bridge on navigation instead.
+const isFirefox = supportsAutomaticRouting && browser.runtime?.getBrowserInfo
+  ? browser.runtime.getBrowserInfo().then((info) => info.name === "Firefox")
+  : Promise.resolve(false);
+
 // Chromium routes only explicit actions. Firefox/Orion retain their bridge
 // and navigation routing; Safari has no webNavigation interception support.
 if (supportsAutomaticRouting) {
@@ -100,30 +128,18 @@ if (supportsAutomaticRouting) {
 
     // Container bridge: app-initiated Firefox or Orion container open request.
     if (d.url.startsWith(CONTAINER_BRIDGE_PREFIX)) {
-      try {
-        const parsed = new URL(d.url);
-        const container = parsed.searchParams.get("c");
-        const target = parsed.searchParams.get("u");
-        if (container && /^https?:\/\//i.test(target)) {
-          const ok = await openInContainer(target, container);
-          if (ok) {
-            chrome.tabs.remove(d.tabId);
-          } else {
-            // Fail closed: never load the target outside its requested
-            // container when the identity is missing or unavailable.
-            showContainerError(d.tabId);
-          }
-        } else {
-          showContainerError(d.tabId);
-        }
-      } catch (_) {
-        showContainerError(d.tabId);
-      }
+      if (!(await isFirefox)) await openBridge(d);
       return;
     }
 
     await routeNavigation(d);
   });
+
+  // Yojam's own launches have no originUrl.
+  chrome.webRequest?.onBeforeRequest.addListener(async (d) => {
+    if (d.originUrl || !(await isFirefox)) return;
+    await openBridge(d);
+  }, { urls: [`${CONTAINER_BRIDGE_PREFIX}*`], types: ["main_frame"] });
 }
 
 // ---- Context Menus ----

@@ -232,3 +232,35 @@ test("the container bridge opens only web addresses", async () => {
   assert.equal(navigations.length, 4);
   assert.ok(navigations.every(n => n.url.endsWith("/container-error.html")));
 });
+
+async function loadFirefoxBridge() {
+  const opened = [];
+  browser.runtime = { getBrowserInfo: async () => ({ name: "Firefox" }) };
+  browser.contextualIdentities.query = async () => [{ cookieStoreId: "firefox-container-2" }];
+  browser.tabs = {
+    create: async () => ({ id: 9 }),
+    update: async (id, properties) => opened.push(properties.url),
+    remove: async () => {},
+  };
+  chrome.tabs.remove = () => {};
+  chrome.webRequest = { onBeforeRequest: event() };
+  const navigate = await loadWorker();
+  return { opened, navigate, request: chrome.webRequest.onBeforeRequest.listeners[0] };
+}
+
+test("Firefox opens a container bridge the app launched", async () => {
+  const { opened, navigate, request } = await loadFirefoxBridge();
+  const url = bridge("https://example.com/");
+  await navigate({ frameId: 0, tabId: 5, url });
+  await request({ tabId: 5, url });
+  assert.deepEqual(opened, ["https://example.com/"]);
+});
+
+test("Firefox ignores a container bridge that a web page requested", async () => {
+  const { opened, navigate, request } = await loadFirefoxBridge();
+  const url = bridge("https://bank.example/transfer");
+  await navigate({ frameId: 0, tabId: 5, url });
+  await request({ tabId: 5, url, originUrl: "https://attacker.example/" });
+  assert.deepEqual(opened, []);
+  assert.deepEqual(navigations, []);
+});
