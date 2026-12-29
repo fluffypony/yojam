@@ -857,9 +857,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openURLViaService(_ pasteboard: NSPasteboard,
                                  userData: String?,
                                  error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        let candidates = ServiceRequestURLExtractor.urls(from: pasteboard)
+        let urls = ServiceRequestURLExtractor.urls(from: pasteboard)
         let modifiers = NSEvent.modifierFlags
-        for url in candidates {
+        guard let text = ServiceRequestURLExtractor.bareText(from: pasteboard),
+              let browser = Self.browserInFront() else {
+            openServiceURLs(urls, modifiers: modifiers)
+            return
+        }
+        // The browser waits for this method to return before it can answer.
+        Task {
+            let link = await SelectedLinkReader.link(
+                in: browser.processIdentifier, selectedText: text)
+            openServiceURLs(link.map { [$0] } ?? urls, modifiers: modifiers, browser: browser)
+        }
+    }
+
+    private func openServiceURLs(
+        _ urls: [URL], modifiers: NSEvent.ModifierFlags, browser: NSRunningApplication? = nil
+    ) {
+        let urls = urls.compactMap(URLSanitizer.sanitize)
+        guard !urls.isEmpty else {
+            ServiceRequestAlert.show(browser: browser)
+            return
+        }
+        for url in urls {
             let request = IncomingLinkRequest(
                 url: url,
                 sourceAppBundleId: SourceAppSentinel.servicesMenu,
@@ -868,6 +889,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             enqueueOrHandle(request)
         }
+    }
+
+    /// The browser that sent a service request, if a browser did. macOS makes
+    /// Yojam the active app first, so this looks for the first window of
+    /// another app.
+    private static func browserInFront() -> NSRunningApplication? {
+        let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let owner = windows.lazy
+            .filter { $0[kCGWindowLayer as String] as? Int == 0 }
+            .compactMap { $0[kCGWindowOwnerPID as String] as? pid_t }
+            .first { $0 != ProcessInfo.processInfo.processIdentifier }
+        guard let owner, let app = NSRunningApplication(processIdentifier: owner),
+              let path = app.bundleURL?.standardizedFileURL.path else { return nil }
+        let browsers = NSWorkspace.shared.urlsForApplications(
+            toOpen: URL(string: "https://example.com")!)
+        return browsers.contains { $0.standardizedFileURL.path == path } ? app : nil
     }
 
     // MARK: - Legacy Routing (thin wrapper around unified pipeline)
