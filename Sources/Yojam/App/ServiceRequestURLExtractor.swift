@@ -119,7 +119,8 @@ enum ServiceRequestURLExtractor {
             let parts = declaration.split(separator: ":").map {
                 $0.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            return parts.count == 2 && parts[0] == "display" && !parts[1].hasPrefix("inline")
+            return parts.count == 2 && parts[0] == "display"
+                && !parts[1].hasPrefix("inline") && !parts[1].hasPrefix("contents")
         }
     }
 

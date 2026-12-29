@@ -148,12 +148,12 @@ final class ServiceRequestURLTests: XCTestCase {
                 + "<span style=\"color: red; Display:block\">https://one.example.com/a</span>"
                 + "<span style=\"display: block\">https://two.example.com/b</span>"
                 + "<span style=\"display: inline !important\">https://three.example.com/</span>"
-                + "<span style=\"color: blue\">c</span>",
+                + "<span style=\"display: contents\">c/</span><span style=\"color: blue\">d</span>",
             forType: .html)
         pasteboard.setString("The plain text", forType: .string)
         XCTAssertEqual(ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString), [
             "https://linked.example.com/", "https://one.example.com/a",
-            "https://two.example.com/b", "https://three.example.com/c"
+            "https://two.example.com/b", "https://three.example.com/c/d"
         ])
     }
 
