@@ -774,7 +774,8 @@ final class SettingsStore: ObservableObject {
         let file = try JSONDecoder().decode(SettingsExport.self, from: data)
         guard file.isCompleteConfigMirror else { throw Self.notAnExport }
         var imported = file
-        let sourceApps = ICloudSourceAppCompatibility(rules: loadRules())
+        let sourceApps = ICloudSourceAppCompatibility(
+            rules: loadRules().filter { $0.sourceApps.count > 1 })
         imported.rules = imported.rules.map {
             sourceApps.restoring(BuiltInRules.current($0), local: nil)
         }

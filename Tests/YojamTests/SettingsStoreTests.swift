@@ -952,11 +952,17 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
         file["rules"] = try XCTUnwrap(file["rules"] as? [[String: Any]]).map {
             $0.filter { $0.key != "sourceApps" }
         }
+        let fileFromOlderRelease = try JSONSerialization.data(withJSONObject: file)
 
-        try store.importConfigMirrorJSON(
-            JSONSerialization.data(withJSONObject: file), isEdit: true)
-
+        try store.importConfigMirrorJSON(fileFromOlderRelease, isEdit: true)
         XCTAssertEqual(store.loadRules().first { $0.id == rule.id }, rule)
+
+        // Another Mac can have the rule without the list. It must not apply to all apps.
+        var other = rule
+        other.sourceApps = []
+        store.saveRules([other])
+        try store.importConfigMirrorJSON(fileFromOlderRelease, isEdit: true)
+        XCTAssertEqual(store.loadRules().first { $0.id == rule.id }?.sourceApps, [.legacyMultiAppGuard])
     }
 
     @MainActor
