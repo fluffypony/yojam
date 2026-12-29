@@ -436,6 +436,16 @@ test("a container link that wakes the event page does not erase the stored links
   assert.deepEqual(Object.keys(session.data.loading), ["9"]);
 });
 
+test("a link that opened in its container is not awaited any more", async () => {
+  const { navigate, request } = await loadFirefoxBridge();
+  resolveSettings({ alwaysRoute: true });
+  await route(navigate, 1);
+  await request({ tabId: 5, url: bridge(page) });
+  await route(navigate, 9);
+  await route(navigate, 3);
+  assert.deepEqual(navigations.map(({ id }) => id), [1, 3]);
+});
+
 test("Firefox refuses a container bridge that a web page requested", async () => {
   const { opened, navigate, request } = await loadFirefoxBridge();
   const url = bridge("https://bank.example/transfer");

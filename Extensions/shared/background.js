@@ -309,6 +309,7 @@ async function openInContainer(url, containerName) {
     if (typeof tab?.id !== "number") return false;
     containerTabId = tab.id;
     routedTabs.set(containerTabId, Date.now() + 3000);
+    delete handoffs[url];
     loading[containerTabId] = { url, link: "returned", expires: Date.now() + LOADING_MS };
     saveState();
     await browser.tabs.update(containerTabId, { url });
