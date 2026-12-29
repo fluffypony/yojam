@@ -263,13 +263,14 @@ test("Firefox opens a container bridge the app launched", async () => {
   assert.deepEqual(opened, ["https://example.com/"]);
 });
 
-test("Firefox ignores a container bridge that a web page requested", async () => {
+test("Firefox refuses a container bridge that a web page requested", async () => {
   const { opened, navigate, request } = await loadFirefoxBridge();
   const url = bridge("https://bank.example/transfer");
   await navigate({ frameId: 0, tabId: 5, url });
   await request({ tabId: 5, url, originUrl: "https://attacker.example/" });
   assert.deepEqual(opened, []);
-  assert.deepEqual(navigations, []);
+  // The link must not stay in the tab, where a restart would find it.
+  assert.deepEqual(navigations, [{ id: 5, url: "moz-extension://test/container-error.html" }]);
 });
 
 test("storing a handoff drops the expired ones", async t => {
@@ -311,6 +312,22 @@ test("Firefox reads site access at each bridge, not once", async () => {
   access.granted = true;
   await navigate({ frameId: 0, tabId: 6, url: bridge("https://example.com/two") });
   assert.deepEqual(opened, ["https://example.com/one"]);
+});
+
+test("a link that started Firefox opens from the startup tab", async () => {
+  const { opened, navigate } = await loadFirefoxBridge({ siteAccess: false });
+  const url = bridge("https://example.com/");
+  chrome.tabs.query = async () => [
+    { id: 3, discarded: true }, { id: 4 }, { id: 5 },
+  ];
+  chrome.webNavigation.getFrame = async ({ tabId }) => {
+    assert.notEqual(tabId, 3, "a restored, unloaded tab is left alone");
+    return { url: tabId === 5 ? url : "about:home" };
+  };
+  for (const listener of chrome.runtime.onStartup.listeners) await listener();
+  assert.deepEqual(opened, ["https://example.com/"]);
+  await navigate({ frameId: 0, tabId: 5, url });
+  assert.deepEqual(opened, ["https://example.com/"]);
 });
 
 test("a repeated navigation event opens one container tab", async () => {

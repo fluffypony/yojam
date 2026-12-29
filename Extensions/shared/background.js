@@ -105,7 +105,8 @@ async function routeNavigation(d) {
   await chrome.tabs.update(d.tabId, { url: yojamURL });
 }
 
-// Firefox can report one navigation twice.
+// One navigation can be reported twice: by a process switch, or by both the
+// startup scan and an event.
 const openedBridges = new Map(); // "tabId url" -> expiry timestamp
 
 async function openBridge(d) {
@@ -147,9 +148,23 @@ async function checksRequestOrigin() {
   });
 }
 
+// A link that starts Firefox loads before the extension does, so no event
+// reports it. Restored tabs that have not loaded are left alone.
+async function openStartupBridges() {
+  for (const tab of await chrome.tabs.query({})) {
+    if (tab.discarded) continue;
+    const frame = await chrome.webNavigation.getFrame({ tabId: tab.id, frameId: 0 });
+    if (frame?.url.startsWith(CONTAINER_BRIDGE_PREFIX)) {
+      await openBridge({ tabId: tab.id, url: frame.url });
+    }
+  }
+}
+
 // Chromium routes only explicit actions. Firefox/Orion retain their bridge
 // and navigation routing; Safari has no webNavigation interception support.
 if (supportsAutomaticRouting) {
+  chrome.runtime.onStartup.addListener(openStartupBridges);
+
   chrome.webNavigation.onBeforeNavigate.addListener(async (d) => {
     if (d.frameId !== 0) return; // top-frame only
 
@@ -162,10 +177,12 @@ if (supportsAutomaticRouting) {
     await routeNavigation(d);
   });
 
-  // Yojam's own launches have no originUrl.
+  // Yojam's own launches have no originUrl. A refused link must not stay in
+  // the tab, where the next startup scan would take it for one of those.
   chrome.webRequest?.onBeforeRequest.addListener(async (d) => {
-    if (d.originUrl || !(await checksRequestOrigin())) return;
-    await openBridge(d);
+    if (!(await checksRequestOrigin())) return;
+    if (d.originUrl) showContainerError(d.tabId);
+    else await openBridge(d);
   }, { urls: [`${CONTAINER_BRIDGE_PREFIX}*`], types: ["main_frame"] });
 }
 
