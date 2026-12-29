@@ -180,7 +180,8 @@ public enum BuiltInRules {
         // Rules saved by an older version come first, so that an update takes no
         // link away from them.
         var added = all.filter { !seenIds.contains($0.id) && !deletedIds.contains($0.id) }
-        if merged.contains(where: \.isBuiltIn), let last = merged.map(\.priority).max() {
+        let hadBuiltIns = !deletedIds.isEmpty || merged.contains(where: \.isBuiltIn)
+        if hadBuiltIns, let last = merged.map(\.priority).max() {
             for index in added.indices {
                 let (next, overflow) = last.addingReportingOverflow(1 + index)
                 added[index].priority = max(added[index].priority, overflow ? .max : next)

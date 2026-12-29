@@ -64,7 +64,13 @@ final class BuiltInRulesTests: XCTestCase {
         XCTAssertEqual(merged.map(\.name), saved.map(\.name) + added.map(\.name))
         XCTAssertEqual(target("https://figma.com/board/abc", rules: merged), "com.example.work")
 
-        // A list without any built-ins did not come from an older version.
+        // The user deleted all the built-ins that the older version had.
+        let work = try XCTUnwrap(saved.last)
+        let deleted = Set(saved.dropLast().map(\.id))
+        XCTAssertEqual(
+            RuleOrdering.sorted(BuiltInRules.merged(saved: [work], deletedIds: deleted)).first, work)
+
+        // A list without any trace of built-ins did not come from an older version.
         let own = [Rule(name: "All", matchType: .all, pattern: "", targetBundleId: "com.example.work",
                         targetAppName: "Work", priority: 1_000)]
         XCTAssertEqual(
