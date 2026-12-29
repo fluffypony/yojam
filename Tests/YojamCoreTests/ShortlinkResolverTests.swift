@@ -166,6 +166,26 @@ final class ShortlinkResolverTests: XCTestCase {
         XCTAssertEqual(values.requests.map(\.host), ["bit.ly"])
     }
 
+    func testRedirectKeepsTheFragmentUnlessLocationHasItsOwn() async {
+        for (location, expected) in [
+            ("https://example.com/final", "https://example.com/final#part%202"),
+            ("https://example.com/final#new", "https://example.com/final#new"),
+        ] {
+            let resolver = ShortlinkResolver(
+                hostIsPublic: { _ in true },
+                responseLoader: { request, _ in
+                    HTTPURLResponse(
+                        url: request.url!, statusCode: 302, httpVersion: nil,
+                        headerFields: ["Location": location])!
+                })
+
+            let result = await resolver.resolve(
+                URL(string: "https://bit.ly/start#part%202")!, allowlist: ["bit.ly"])
+
+            XCTAssertEqual(result.absoluteString, expected)
+        }
+    }
+
     func testUnsafeOffAllowlistRedirectReturnsOriginal() async {
         let resolver = ShortlinkResolver(
             hostIsPublic: { _ in true },

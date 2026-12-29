@@ -193,7 +193,7 @@ public actor ShortlinkResolver {
                     guard let httpGet = getResp as? HTTPURLResponse,
                           Self.isRedirectStatus(httpGet.statusCode),
                           let loc = httpGet.value(forHTTPHeaderField: "Location"),
-                          let next = URL(string: loc, relativeTo: current)?.absoluteURL
+                          let next = Self.redirectTarget(loc, from: current)
                     else { break }
                     let candidate = Self.stripCredentials(next)
                     guard Self.isSafeRedirectTarget(candidate) else { return original }
@@ -214,7 +214,7 @@ public actor ShortlinkResolver {
 
                 guard Self.isRedirectStatus(http.statusCode),
                       let loc = http.value(forHTTPHeaderField: "Location"),
-                      let next = URL(string: loc, relativeTo: current)?.absoluteURL
+                      let next = Self.redirectTarget(loc, from: current)
                 else { break }
                 let candidate = Self.stripCredentials(next)
                 guard Self.isSafeRedirectTarget(candidate) else { return original }
@@ -386,6 +386,20 @@ public actor ShortlinkResolver {
             return "<invalid URL>"
         }
         return "\(scheme)://\(host)"
+    }
+
+    /// Resolves a `Location` header. As browsers do, a target without a
+    /// fragment keeps the fragment of the link that redirected.
+    private static func redirectTarget(_ location: String, from url: URL) -> URL? {
+        guard let target = URL(string: location, relativeTo: url)?.absoluteURL,
+              var components = URLComponents(url: target, resolvingAgainstBaseURL: false)
+        else { return nil }
+        guard components.percentEncodedFragment == nil,
+              let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .percentEncodedFragment
+        else { return target }
+        components.percentEncodedFragment = fragment
+        return components.url
     }
 
     private static func stripCredentials(_ url: URL) -> URL {
