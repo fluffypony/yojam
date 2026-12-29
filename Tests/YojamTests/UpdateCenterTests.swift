@@ -20,6 +20,23 @@ final class UpdateCenterTests: XCTestCase {
             now: now)
     }
 
+    /// The progress window must not get the size and the rules of the Preferences window.
+    @MainActor
+    func testKnowsTheWindowsOfSparkle() throws {
+        func window(of controller: NSWindowController?) -> NSWindow {
+            let window = NSWindow(
+                contentRect: .zero, styleMask: .titled, backing: .buffered, defer: true)
+            controller?.window = window
+            return window
+        }
+        let progress = try XCTUnwrap(NSClassFromString("SUStatusController") as? NSObject.Type)
+        let controller = try XCTUnwrap(progress.init() as? NSWindowController)
+
+        XCTAssertTrue(UpdateCenter.owns(window(of: controller)))
+        XCTAssertFalse(UpdateCenter.owns(window(of: NSWindowController())))
+        XCTAssertFalse(UpdateCenter.owns(window(of: nil)))
+    }
+
     func testCheckingWinsOverEverythingElse() {
         let text = status(
             update: .init(version: "1.2.5", build: "15"),

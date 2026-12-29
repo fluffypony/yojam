@@ -1475,12 +1475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// us here. We also snap the frame up when the autosaved frame (or
     /// SwiftUI's initial layout) placed the window below the floor.
     private func applyPreferencesWindowConstraintsIfMatching(_ window: NSWindow) {
-        guard Self.isPreferencesWindowCandidate(
-            identifier: window.identifier,
-            title: window.title,
-            isPanel: window is NSPanel,
-            isSheet: window.sheetParent != nil
-        ) else { return }
+        guard Self.isPreferencesWindow(window) else { return }
         window.identifier = Self.settingsWindowIdentifier
         window.setFrameAutosaveName("YojamPreferences")
         window.minSize = Self.preferencesMinSize
@@ -1533,19 +1528,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Fallback: the SwiftUI Settings scene window has title "Yojam"
         // and is not a panel. Tag it for future lookups.
-        if let tagged = NSApp.windows.first(where: { window in
-            window.isVisible
-                && Self.isPreferencesWindowCandidate(
-                    identifier: window.identifier,
-                    title: window.title,
-                    isPanel: window is NSPanel,
-                    isSheet: window.sheetParent != nil
-                )
-        }) {
+        if let tagged = NSApp.windows.first(where: { $0.isVisible && Self.isPreferencesWindow($0) }) {
             applyPreferencesWindowConstraintsIfMatching(tagged)
             return tagged
         }
         return nil
+    }
+
+    private static func isPreferencesWindow(_ window: NSWindow) -> Bool {
+        !UpdateCenter.owns(window) && isPreferencesWindowCandidate(
+            identifier: window.identifier,
+            title: window.title,
+            isPanel: window is NSPanel,
+            isSheet: window.sheetParent != nil)
     }
 
     static func isPreferencesWindowCandidate(

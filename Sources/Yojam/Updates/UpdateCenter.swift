@@ -72,6 +72,13 @@ final class UpdateCenter: NSObject, ObservableObject {
         }
     }
 
+    /// Whether Sparkle made this window. The title cannot tell: "Updating Yojam" looks
+    /// like one of ours.
+    static func owns(_ window: NSWindow) -> Bool {
+        guard let controller = window.windowController else { return false }
+        return Bundle(for: type(of: controller)) == Bundle(for: SPUUpdater.self)
+    }
+
     /// Starts Sparkle's update cycle. Call once the app has finished launching.
     func start() {
         guard !hasStarted else { return }
