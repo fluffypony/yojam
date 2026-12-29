@@ -8,7 +8,8 @@ final class AppDelegateWindowTests: XCTestCase {
         XCTAssertTrue(AppDelegate.isPreferencesWindowCandidate(
             identifier: AppDelegate.settingsWindowIdentifier,
             title: "Anything",
-            isPanel: false))
+            isPanel: false,
+            isSheet: false))
     }
 
     @MainActor
@@ -16,7 +17,8 @@ final class AppDelegateWindowTests: XCTestCase {
         XCTAssertFalse(AppDelegate.isPreferencesWindowCandidate(
             identifier: AppDelegate.settingsWindowIdentifier,
             title: "Yojam Settings",
-            isPanel: true))
+            isPanel: true,
+            isSheet: false))
     }
 
     @MainActor
@@ -24,10 +26,18 @@ final class AppDelegateWindowTests: XCTestCase {
         XCTAssertTrue(AppDelegate.isPreferencesWindowCandidate(
             identifier: nil,
             title: "Yojam Settings",
-            isPanel: false))
+            isPanel: false,
+            isSheet: false))
         XCTAssertTrue(AppDelegate.isPreferencesWindowCandidate(
             identifier: nil,
             title: "Preferences",
-            isPanel: false))
+            isPanel: false,
+            isSheet: false))
+    }
+
+    @MainActor
+    func testPreferencesWindowCandidateRejectsSheets() {
+        XCTAssertFalse(AppDelegate.isPreferencesWindowCandidate(
+            identifier: nil, title: "", isPanel: false, isSheet: true))
     }
 }

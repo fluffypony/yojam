@@ -1476,7 +1476,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard Self.isPreferencesWindowCandidate(
             identifier: window.identifier,
             title: window.title,
-            isPanel: window is NSPanel
+            isPanel: window is NSPanel,
+            isSheet: window.sheetParent != nil
         ) else { return }
         window.identifier = Self.settingsWindowIdentifier
         window.setFrameAutosaveName("YojamPreferences")
@@ -1535,7 +1536,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 && Self.isPreferencesWindowCandidate(
                     identifier: window.identifier,
                     title: window.title,
-                    isPanel: window is NSPanel
+                    isPanel: window is NSPanel,
+                    isSheet: window.sheetParent != nil
                 )
         }) {
             applyPreferencesWindowConstraintsIfMatching(tagged)
@@ -1547,9 +1549,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func isPreferencesWindowCandidate(
         identifier: NSUserInterfaceItemIdentifier?,
         title: String,
-        isPanel: Bool
+        isPanel: Bool,
+        isSheet: Bool
     ) -> Bool {
-        guard !isPanel else { return false }
+        // A SwiftUI sheet has an empty title and is not a panel.
+        guard !isPanel, !isSheet else { return false }
         if identifier == settingsWindowIdentifier { return true }
 
         let normalizedTitle = title.lowercased()
