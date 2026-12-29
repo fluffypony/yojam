@@ -233,8 +233,9 @@ test("the container bridge opens only web addresses", async () => {
   assert.ok(navigations.every(n => n.url.endsWith("/container-error.html")));
 });
 
-async function loadFirefoxBridge() {
+async function loadFirefoxBridge({ siteAccess = true } = {}) {
   const opened = [];
+  const access = { granted: siteAccess };
   browser.runtime = { getBrowserInfo: async () => ({ name: "Firefox" }) };
   browser.contextualIdentities.query = async () => [{ cookieStoreId: "firefox-container-2" }];
   browser.tabs = {
@@ -243,9 +244,15 @@ async function loadFirefoxBridge() {
     remove: async () => {},
   };
   chrome.tabs.remove = () => {};
+  browser.permissions = {
+    contains: async ({ origins }) => {
+      assert.deepEqual(origins, ["https://yojam-container.invalid/*"]);
+      return access.granted;
+    },
+  };
   chrome.webRequest = { onBeforeRequest: event() };
   const navigate = await loadWorker();
-  return { opened, navigate, request: chrome.webRequest.onBeforeRequest.listeners[0] };
+  return { opened, access, navigate, request: chrome.webRequest.onBeforeRequest.listeners[0] };
 }
 
 test("Firefox opens a container bridge the app launched", async () => {
@@ -290,4 +297,18 @@ test("a full handoff store does not stop routing", async () => {
   resolveSettings({ alwaysRoute: true });
   await route(navigate, 1);
   assert.equal(navigations.length, 1);
+});
+
+test("Firefox without site access opens a container bridge on navigation", async () => {
+  const { opened, navigate } = await loadFirefoxBridge({ siteAccess: false });
+  await navigate({ frameId: 0, tabId: 5, url: bridge("https://example.com/") });
+  assert.deepEqual(opened, ["https://example.com/"]);
+});
+
+test("Firefox reads site access at each bridge, not once", async () => {
+  const { opened, access, navigate } = await loadFirefoxBridge({ siteAccess: false });
+  await navigate({ frameId: 0, tabId: 5, url: bridge("https://example.com/one") });
+  access.granted = true;
+  await navigate({ frameId: 0, tabId: 6, url: bridge("https://example.com/two") });
+  assert.deepEqual(opened, ["https://example.com/one"]);
 });

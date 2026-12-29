@@ -133,6 +133,14 @@ const isFirefox = supportsAutomaticRouting && browser.runtime?.getBrowserInfo
   ? browser.runtime.getBrowserInfo().then((info) => info.name === "Firefox")
   : Promise.resolve(false);
 
+// Firefox reports requests only with site access, which the user can withhold
+// or revoke at any time. Without it, the bridge opens on navigation.
+async function checksRequestOrigin() {
+  return (await isFirefox) && browser.permissions.contains({
+    origins: [`${new URL(CONTAINER_BRIDGE_PREFIX).origin}/*`],
+  });
+}
+
 // Chromium routes only explicit actions. Firefox/Orion retain their bridge
 // and navigation routing; Safari has no webNavigation interception support.
 if (supportsAutomaticRouting) {
@@ -141,7 +149,7 @@ if (supportsAutomaticRouting) {
 
     // Container bridge: app-initiated Firefox or Orion container open request.
     if (d.url.startsWith(CONTAINER_BRIDGE_PREFIX)) {
-      if (!(await isFirefox)) await openBridge(d);
+      if (!(await checksRequestOrigin())) await openBridge(d);
       return;
     }
 
@@ -150,7 +158,7 @@ if (supportsAutomaticRouting) {
 
   // Yojam's own launches have no originUrl.
   chrome.webRequest?.onBeforeRequest.addListener(async (d) => {
-    if (d.originUrl || !(await isFirefox)) return;
+    if (d.originUrl || !(await checksRequestOrigin())) return;
     await openBridge(d);
   }, { urls: [`${CONTAINER_BRIDGE_PREFIX}*`], types: ["main_frame"] });
 }
