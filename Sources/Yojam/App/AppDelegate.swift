@@ -493,13 +493,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Structured decision log
         DecisionTrace.shared.log(inputURL: request.url, decision: decision, request: request)
 
+        if let url = Self.historyURL(for: decision, routingEnabled: settingsStore.isEnabled) {
+            recentURLsManager.add(
+                url,
+                retention: settingsStore.recentURLRetention,
+                origin: request.origin)
+        }
+
         switch decision {
         case .openDirect(let entry, let finalURL, let privateWindow, _, let matchedRule):
 
-            recentURLsManager.add(
-                finalURL,
-                retention: settingsStore.recentURLRetention,
-                origin: request.origin)
             if let domain = finalURL.host?.lowercased() {
                 routingSuggestionEngine.recordChoice(domain: domain, entryId: entry.id.uuidString)
             }
@@ -567,10 +570,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let bypassTransformations
         ):
             let isPhone = finalURL.scheme?.lowercased() == "tel"
-            recentURLsManager.add(
-                finalURL,
-                retention: settingsStore.recentURLRetention,
-                origin: request.origin)
 
             // Compute smart routing reason when none was provided
             var effectiveReason = reason
@@ -1359,6 +1358,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             userDataDirectory: first.userDataDirectory,
             customLaunchArgs: first.customLaunchArgs,
             openAsNewInstance: first.openAsNewInstance)
+    }
+
+    /// The link to keep in Link History. A disabled Yojam keeps none.
+    nonisolated static func historyURL(
+        for decision: RouteDecision, routingEnabled: Bool
+    ) -> URL? {
+        guard routingEnabled else { return nil }
+        switch decision {
+        case .openDirect(_, let url, _, _, _): return url
+        case .showPicker(_, _, let url, _, _, _, _): return url
+        case .openSystemDefault(let url): return url
+        case .openSystemMailHandler, .openSystemPhoneHandler: return nil
+        }
     }
 
     /// The URL for the fallback browser. A disabled Yojam changes nothing.
