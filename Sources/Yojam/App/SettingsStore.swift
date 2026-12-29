@@ -765,10 +765,12 @@ final class SettingsStore: ObservableObject {
         DecodingError.Context(codingPath: [], debugDescription: "Not a Yojam settings export"))
 
     /// `isEdit` says that the file is known to have changed since Yojam last
-    /// wrote or read it.
-    func importConfigMirrorJSON(_ data: Data, isEdit: Bool = false) throws {
-        var imported = try JSONDecoder().decode(SettingsExport.self, from: data)
-        guard imported.isCompleteConfigMirror else { throw Self.notAnExport }
+    /// wrote or read it. Returns whether a change got a date that the file lacks.
+    @discardableResult
+    func importConfigMirrorJSON(_ data: Data, isEdit: Bool = false) throws -> Bool {
+        let file = try JSONDecoder().decode(SettingsExport.self, from: data)
+        guard file.isCompleteConfigMirror else { throw Self.notAnExport }
+        var imported = file
         imported.rules = imported.rules.map(BuiltInRules.current)
         imported.globalRewriteRules = imported.globalRewriteRules.map(BuiltInRewriteRules.current)
         // Releases up to 1.2.0 wrote version 5 with installation dates, and switched
@@ -793,12 +795,6 @@ final class SettingsStore: ObservableObject {
             in: imported.emailClients, local: loadEmailClients())
         imported.phoneClients = preservingLocalBrowserState(
             in: imported.phoneClients, local: loadPhoneClients())
-        imported.browsers = preservingLocalBrowserState(
-            in: imported.browsers, local: loadBrowsers())
-        imported.emailClients = preservingLocalBrowserState(
-            in: imported.emailClients, local: loadEmailClients())
-        imported.phoneClients = preservingLocalBrowserState(
-            in: imported.phoneClients, local: loadPhoneClients())
         if isEdit {
             func dated(_ entries: [BrowserEntry], _ current: [BrowserEntry]) -> [BrowserEntry] {
                 Self.datingEdits(
@@ -814,6 +810,12 @@ final class SettingsStore: ObservableObject {
                 \.lastModifiedAt, in: imported.globalRewriteRules, since: loadGlobalRewriteRules())
         }
         try applyImport(imported)
+        func dates(_ export: SettingsExport) -> [Date?] {
+            (export.browsers + export.emailClients + export.phoneClients).map(\.lastModifiedAt)
+                + export.rules.map(\.lastModifiedAt)
+                + export.globalRewriteRules.map(\.lastModifiedAt)
+        }
+        return dates(imported) != dates(file)
     }
 
     /// A hand edit leaves the date of an item as it was. Date it like a change

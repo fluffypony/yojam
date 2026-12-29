@@ -541,6 +541,44 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertNil(rules.first { $0.id == BuiltInRules.all[0].id }?.lastModifiedAt)
     }
 
+    /// iCloud compares dates. A second edit of the same rule must start from the
+    /// date that the first one got.
+    @MainActor
+    func testTheFileGetsTheDateOfAHandEditOnlyForICloud() async throws {
+        for iCloud in [false, true] {
+            let store = makeSettingsStore()
+            store.iCloudSyncEnabled = iCloud
+            let rule = Rule(name: "before", matchType: .domain, pattern: "a.example",
+                            targetBundleId: "com.example.browser", targetAppName: "Browser")
+            store.saveRules([rule])
+            try FileManager.default.createDirectory(
+                at: configDirectory, withIntermediateDirectories: true)
+            let path = configDirectory.appendingPathComponent("\(iCloud).json")
+            store.configFilePath = path.path
+            let manager = makeConfigFileManager(settingsStore: store)
+            manager.start()
+
+            var edited = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+            let index = try XCTUnwrap(edited.rules.firstIndex { $0.id == rule.id })
+            edited.rules[index].name = "after"
+            let text = try JSONEncoder().encode(edited)
+            try text.write(to: path)
+            for _ in 1...100 where store.loadRules().first(where: { $0.id == rule.id })?.name != "after" {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+
+            let stored = try XCTUnwrap(store.loadRules().first { $0.id == rule.id })
+            XCTAssertNotNil(stored.lastModifiedAt)
+            // An editor that has the file open sees no other change.
+            let file = try Data(contentsOf: path)
+            guard iCloud else { XCTAssertEqual(file, text); continue }
+            XCTAssertEqual(
+                try JSONDecoder().decode(SettingsExport.self, from: file)
+                    .rules.first { $0.id == rule.id },
+                stored)
+        }
+    }
+
     /// `null` is not an empty list.
     @MainActor
     func testNullInAHandEditErasesNothing() throws {

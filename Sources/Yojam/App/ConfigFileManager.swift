@@ -314,10 +314,15 @@ final class ConfigFileManager {
             pendingWrite = nil
             isApplyingExternalChange = true
             defer { isApplyingExternalChange = false }
-            try settingsStore.importConfigMirrorJSON(data, isEdit: true)
+            let hasNewDates = try settingsStore.importConfigMirrorJSON(data, isEdit: true)
             lastObservedData = data
             onImport?()
             YojamLogger.shared.log("ConfigFileManager: imported external edit from \(configPath.lastPathComponent)")
+            // iCloud compares dates, so the next edit must start from the new ones.
+            if hasNewDates, settingsStore.iCloudSyncEnabled,
+               (try? Data(contentsOf: configPath)) == data {
+                writeConfig()
+            }
         } catch {
             rejectedData = data
             YojamLogger.shared.log("ConfigFileManager: external edit invalid (\(error.localizedDescription))")
