@@ -10,6 +10,7 @@
 #   ./uninstall.sh --all          # additionally remove rules/preferences
 #
 # Files removed:
+#   ~/Library/LaunchAgents/org.yojam.cleanup.plist and its helper script
 #   ~/Library/Application Support/*/NativeMessagingHosts/org.yojam.host.json
 #   ~/Library/Logs/Yojam
 #
@@ -37,6 +38,14 @@ sfltool list-login-items 2>/dev/null | grep -i yojam >/dev/null && {
   # No CLI flag to remove; user can do this in System Settings > General > Login Items
   echo "    Note: open System Settings > General > Login Items to remove Yojam if listed."
 }
+
+# Left behind, the agent would later delete the settings this script keeps.
+echo "==> Removing the self-cleanup agent"
+AGENT_PLIST="$HOME/Library/LaunchAgents/org.yojam.cleanup.plist"
+STATE_DIR="$HOME/Library/Application Support/Yojam"
+launchctl bootout "gui/$(id -u)/org.yojam.cleanup" >/dev/null 2>&1
+rm -f "$AGENT_PLIST" "$STATE_DIR/yojam-uninstall-monitor" "$STATE_DIR/cleanup-helper.sh" \
+  "$STATE_DIR/.cleanup-strikes"
 
 echo "==> Removing logs"
 rm -rf "$HOME/Library/Logs/Yojam" 2>/dev/null

@@ -47,3 +47,11 @@ test("uninstall keeps settings but forgets the native host registration", () => 
   assert.ok(run.kept.includes("config"));
   assert.match(run.calls, /^defaults delete com\.yojam\.app lastNativeMessagingRegistrationKey$/m);
 });
+
+test("uninstall removes the self-cleanup agent in both modes", () => {
+  for (const args of [[], ["--all"]]) {
+    const run = uninstall(...args);
+    assert.match(run.calls, /^launchctl bootout gui\/\d+\/org\.yojam\.cleanup$/m);
+    for (const name of ["agent", "helper", "strikes"]) assert.ok(!run.kept.includes(name), name);
+  }
+});
