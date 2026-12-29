@@ -546,17 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     usesFinickyArgumentSemantics: exactFinickyAction,
                     openAsNewInstance: effectiveNewInstance)
 
-            // Per-display targeting (best-effort, requires AX permission).
-            if let targetDisplayUUID, !targetDisplayUUID.isEmpty {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    if !DisplayManager.moveFrontWindow(
-                        ofBundleId: entry.bundleIdentifier, toDisplayUUID: targetDisplayUUID) {
-                        YojamLogger.shared.log(
-                            "Display targeting failed (\(entry.bundleIdentifier) -> \(targetDisplayUUID)); "
-                            + "check Accessibility permission in System Settings.")
-                    }
-                }
-            }
+            moveWindow(of: entry, toDisplay: targetDisplayUUID)
 
         case .showPicker(
             let entries,
@@ -1014,10 +1004,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usesFinickyArgumentSemantics: exactFinickyAction,
             openAsNewInstance: effectiveNewInstance)
 
-        if let targetDisplayUUID, !targetDisplayUUID.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                _ = DisplayManager.moveFrontWindow(
-                    ofBundleId: entry.bundleIdentifier, toDisplayUUID: targetDisplayUUID)
+        moveWindow(of: entry, toDisplay: targetDisplayUUID)
+    }
+
+    /// Moves the browser's window to the display that a rule names, if macOS
+    /// lets Yojam do so.
+    private func moveWindow(of entry: BrowserEntry, toDisplay uuid: String?) {
+        guard let uuid, !uuid.isEmpty else { return }
+        Task {
+            if await !DisplayManager.moveFrontWindow(
+                ofBundleId: entry.bundleIdentifier, toDisplayUUID: uuid) {
+                YojamLogger.shared.log(
+                    "Could not move \(entry.displayName) to display \(uuid). "
+                    + "Accessibility access: \(DisplayManager.isAXTrusted)")
             }
         }
     }

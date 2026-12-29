@@ -30,38 +30,38 @@ enum DisplayManager {
         }
     }
 
-    /// Resolve a screen by UUID. Returns nil if the display is no longer connected.
-    static func screen(forUUID uuid: String) -> NSScreen? {
-        NSScreen.screens.first { screen in
-            let did = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]
-                as? CGDirectDisplayID ?? 0
-            guard let cf = CGDisplayCreateUUIDFromDisplayID(did) else { return false }
-            let screenUUID = CFUUIDCreateString(nil, cf.takeRetainedValue()) as String
-            return screenUUID == uuid
+    /// Moves the browser's front window to a display. Waits for the window,
+    /// because the browser can still be starting. Needs Accessibility access.
+    /// - Returns: Whether the window moved.
+    static func moveFrontWindow(ofBundleId bundleId: String, toDisplayUUID uuid: String) async -> Bool {
+        guard isAXTrusted, var origin = windowOrigin(onDisplayUUID: uuid),
+              let position = AXValueCreate(.cgPoint, &origin) else { return false }
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let window = frontWindow(ofBundleId: bundleId) else { continue }
+            return AXUIElementSetAttributeValue(
+                window, kAXPositionAttribute as CFString, position) == .success
         }
+        return false
     }
 
-    /// Best-effort window placement via AX APIs. Requires the user to have
-    /// granted Accessibility access in System Settings > Privacy & Security.
-    /// Returns true when the move succeeded, false otherwise.
-    @discardableResult
-    static func moveFrontWindow(ofBundleId bundleId: String, toDisplayUUID uuid: String) -> Bool {
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first,
-              let targetScreen = screen(forUUID: uuid) else { return false }
-        let pid = app.processIdentifier
-        let appElement = AXUIElementCreateApplication(pid)
+    /// Accessibility measures positions from the top left corner of the main
+    /// display, as Core Graphics does. `NSScreen` measures from the bottom.
+    static func windowOrigin(onDisplayUUID uuid: String) -> CGPoint? {
+        guard let uuid = CFUUIDCreateFromString(nil, uuid as CFString) else { return nil }
+        let display = CGDisplayGetDisplayIDFromUUID(uuid)
+        guard display != kCGNullDirectDisplay else { return nil }
+        return CGDisplayBounds(display).offsetBy(dx: 40, dy: 40).origin
+    }
 
-        var windowsRef: CFTypeRef?
-        let err = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)
-        guard err == .success, let windows = windowsRef as? [AXUIElement], let window = windows.first else {
-            return false
-        }
-
-        var origin = CGPoint(x: targetScreen.frame.origin.x + 40,
-                             y: targetScreen.frame.origin.y + 40)
-        guard let posValue = AXValueCreate(.cgPoint, &origin) else { return false }
-        let setErr = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, posValue)
-        return setErr == .success
+    private static func frontWindow(ofBundleId bundleId: String) -> AXUIElement? {
+        guard let app = NSRunningApplication.runningApplications(
+            withBundleIdentifier: bundleId).first else { return nil }
+        var windows: CFTypeRef?
+        AXUIElementCopyAttributeValue(
+            AXUIElementCreateApplication(app.processIdentifier),
+            kAXWindowsAttribute as CFString, &windows)
+        return (windows as? [AXUIElement])?.first
     }
 
     /// Whether the AX permission is currently granted (no prompt).

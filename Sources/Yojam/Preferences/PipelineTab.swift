@@ -1120,6 +1120,14 @@ struct AddRuleSheet: View {
         return apps + [RuleSourceApp(bundleId: bundleId)]
     }
 
+    private func choose(display uuid: String?) {
+        targetDisplayUUID = uuid
+        // macOS lists Yojam under Accessibility only after this question.
+        if uuid != nil, !DisplayManager.isAXTrusted {
+            DisplayManager.promptForAXPermission()
+        }
+    }
+
     private func addSourceAppDraft() {
         sourceApps = resolvedSourceApps
         sourceAppBundleIdDraft = ""
@@ -1211,7 +1219,7 @@ struct AddRuleSheet: View {
             }
         }
         fieldRow("Target Display (optional)", helpText: HelpText.Rules.displayTargeting) {
-            Picker("", selection: $targetDisplayUUID) {
+            Picker("", selection: Binding(get: { targetDisplayUUID }, set: { choose(display: $0) })) {
                 Text("Any").tag(nil as String?)
                 ForEach(DisplayManager.availableDisplays()) { display in
                     Text(display.name).tag(display.id as String?)
