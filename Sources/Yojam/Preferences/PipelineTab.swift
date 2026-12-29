@@ -317,6 +317,7 @@ struct PipelineTab: View {
                             pipelineRewriteRow(rule: rule, index: index)
                                 .onDrag {
                                     draggedRewriteId = rule.id
+                                    draggedRuleId = nil
                                     return NSItemProvider(object: rule.id.uuidString as NSString)
                                 }
                                 .onDrop(of: [.text], delegate: PipelineRewriteDropDelegate(
@@ -336,6 +337,7 @@ struct PipelineTab: View {
                             pipelineRuleRow(rule: rule)
                                 .onDrag {
                                     draggedRuleId = rule.id
+                                    draggedRewriteId = nil
                                     return NSItemProvider(object: rule.id.uuidString as NSString)
                                 }
                                 .onDrop(of: [.text], delegate: PipelineRuleDropDelegate(
