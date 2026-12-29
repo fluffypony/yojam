@@ -583,28 +583,38 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
     @MainActor
     func testEachHandEditFromTheSameEditorWindowGetsALaterDate() throws {
         let store = makeSettingsStore()
+        let old = Date(timeIntervalSince1970: 100)
         let rule = Rule(name: "before", matchType: .domain, pattern: "a.example",
                         targetBundleId: "com.example.browser", targetAppName: "Browser",
-                        lastModifiedAt: Date(timeIntervalSince1970: 100))
+                        lastModifiedAt: old)
         store.saveRules([rule])
         var file = try JSONDecoder().decode(
             SettingsExport.self, from: store.exportConfigMirrorJSON())
         let index = try XCTUnwrap(file.rules.firstIndex { $0.id == rule.id })
-        func save(_ name: String) throws -> Date {
+        func save(_ name: String, gives expected: String? = nil) throws -> Date {
             file.rules[index].name = name
             file.soundEffects.toggle()
             try store.importConfigMirrorJSON(try JSONEncoder().encode(file), isEdit: true)
             let stored = try XCTUnwrap(store.loadRules().first { $0.id == rule.id })
-            XCTAssertEqual(stored.name, name)
+            XCTAssertEqual(stored.name, expected ?? name)
             return try XCTUnwrap(stored.lastModifiedAt)
         }
 
         let first = try save("one")
-        XCTAssertGreaterThan(first, Date(timeIntervalSince1970: 100))
+        XCTAssertGreaterThan(first, old)
         let second = try save("two")
         XCTAssertGreaterThan(second, first)
         // The user changed something else.
         XCTAssertEqual(try save("two"), second)
+        // The same, after iCloud brought a newer state.
+        var newer = rule
+        newer.name = "newer"
+        newer.lastModifiedAt = Date()
+        store.saveRules([newer])
+        XCTAssertEqual(try save("two", gives: "newer"), newer.lastModifiedAt)
+        // The last edit counts, also when it repeats an earlier one.
+        _ = try save("newer")
+        XCTAssertGreaterThan(try save("two"), newer.lastModifiedAt!)
         // The file can also bring an older state from another Mac.
         file.rules[index].lastModifiedAt = Date(timeIntervalSince1970: 50)
         XCTAssertEqual(try save("other Mac"), Date(timeIntervalSince1970: 50))

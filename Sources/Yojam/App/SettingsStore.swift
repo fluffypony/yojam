@@ -368,9 +368,9 @@ final class SettingsStore: ObservableObject {
     // P2: Cached decoded results to avoid re-deserializing JSON on every routing call
     private var cachedRules: [Rule]?
     private var cachedGlobalRewriteRules: [URLRewriteRule]?
-    /// The date that an item had in the file before a hand edit got a new one. An
-    /// editor that still has the file open saves it again.
-    private var datesInOpenEditor: [UUID: Date?] = [:]
+    /// Items of a hand edit, as the editor saved them. Each got a new date, but an
+    /// editor that still has the file open saves them again with the old one.
+    private var handEdits: [UUID: Any] = [:]
 
     static let currentImporterOfferVersion = 1
 
@@ -832,17 +832,17 @@ final class SettingsStore: ObservableObject {
         let now = Date()
         let current = Dictionary(current.map { ($0.id, $0) }) { first, _ in first }
         return edited.map { item in
-            let dateInFile = item[keyPath: date]
-            guard let before = current[item.id],
-                  before[keyPath: date] == dateInFile
-                    || datesInOpenEditor[item.id] == .some(dateInFile) else { return item }
-            var item = item
-            item[keyPath: date] = before[keyPath: date]
-            if item != before {
-                item[keyPath: date] = now
-                datesInOpenEditor[item.id] = dateInFile
+            guard let before = current[item.id], item != before else { return item }
+            if item[keyPath: date] != before[keyPath: date] {
+                guard let lastSaved = handEdits[item.id] as? Item,
+                      item[keyPath: date] == lastSaved[keyPath: date] else { return item }
+                // Unchanged in the editor. The current state can be newer, from iCloud.
+                if item == lastSaved { return before }
             }
-            return item
+            handEdits[item.id] = item
+            var dated = item
+            dated[keyPath: date] = now
+            return dated
         }
     }
 
