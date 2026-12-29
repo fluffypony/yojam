@@ -52,6 +52,19 @@ function isRoutedRecently(tabId) {
   return true;
 }
 
+// When the response moves a tab to another process, Firefox commits a blank page
+// there and reports the navigation again. A slow server delays that. Until the
+// tab commits another page or fails, the same URL is the same navigation.
+const PENDING_MS = 60_000;
+const pendingNavigations = new Map(); // tabId -> { url, expires }
+
+function isRepeatedReport({ tabId, url }) {
+  const pending = pendingNavigations.get(tabId);
+  if (pending?.url === url && pending.expires > Date.now()) return true;
+  pendingNavigations.set(tabId, { url, expires: Date.now() + PENDING_MS });
+  return false;
+}
+
 // Links just handed to Yojam. When Yojam sends one back to this browser it
 // arrives in another tab and must load, or it would be routed for ever.
 // storage.session outlives a suspended event page; not every browser has it.
@@ -94,6 +107,7 @@ function showContainerError(tabId) {
 
 async function routeNavigation(d) {
   if (d.frameId !== 0 || !/^https?:\/\//i.test(d.url)) return;
+  if (isRepeatedReport(d)) return;
   await settingsReady;
   if (!alwaysRoute) return;
   if (await takeHandoff(d.tabId, d.url)) return;
@@ -176,6 +190,11 @@ if (supportsAutomaticRouting) {
 
     await routeNavigation(d);
   });
+  for (const end of [chrome.webNavigation.onCommitted, chrome.webNavigation.onErrorOccurred]) {
+    end.addListener((d) => {
+      if (d.frameId === 0 && d.url !== "about:blank") pendingNavigations.delete(d.tabId);
+    });
+  }
 
   // Yojam's own launches have no originUrl. A refused link must not stay in
   // the tab, where the next startup scan would take it for one of those.

@@ -15,7 +15,7 @@ beforeEach(() => {
       onStartup: event(), onInstalled: event(), onMessage: event(),
       sendNativeMessage: async () => ({ ok: true }) },
     storage: { local: { get: () => settings }, onChanged: event() },
-    webNavigation: { onBeforeNavigate: event(), onCommitted: event() },
+    webNavigation: { onBeforeNavigate: event(), onCommitted: event(), onErrorOccurred: event() },
     contextMenus: { onClicked: event(), removeAll: async () => {}, create() {} },
     commands: { onCommand: event() },
     tabs: {
@@ -132,6 +132,7 @@ test("Chromium ignores saved automatic routing and registers no navigation liste
   await loadWorker();
   assert.equal(chrome.webNavigation.onBeforeNavigate.listeners.length, 0);
   assert.equal(chrome.webNavigation.onCommitted.listeners.length, 0);
+  assert.equal(chrome.webNavigation.onErrorOccurred.listeners.length, 0);
   assert.equal(chrome.storage.onChanged.listeners.length, 0);
 });
 
@@ -176,16 +177,37 @@ test("a link Yojam hands back loads in its new tab, once", async () => {
   assert.equal(navigations.length, 2);
 });
 
-test("the same link in the original tab is routed again after the tab guard", async t => {
+// When the response moves the tab to another process, Firefox commits a blank page
+// there and reports the navigation again, however long the server takes.
+test("a navigation that is reported twice is routed once", async t => {
   let now = 1_000_000;
   t.mock.method(Date, "now", () => now);
   const navigate = await loadWorker();
   resolveSettings({ alwaysRoute: true });
   await route(navigate, 1);
-  now += 4_000;
-  await route(navigate, 1);
-  assert.equal(navigations.length, 2);
+  await route(navigate, 2);
+  now += 10_000;
+  for (const tabId of [1, 2]) {
+    chrome.webNavigation.onCommitted.listeners[0]({ frameId: 0, tabId, url: "about:blank" });
+    await route(navigate, tabId);
+  }
+  assert.equal(navigations.length, 1);
 });
+
+for (const end of ["onCommitted", "onErrorOccurred"]) {
+  test(`the same link in the original tab is routed again after ${end}`, async t => {
+    let now = 1_000_000;
+    t.mock.method(Date, "now", () => now);
+    const navigate = await loadWorker();
+    resolveSettings({ alwaysRoute: true });
+    await route(navigate, 1);
+    chrome.webNavigation[end].listeners[0](
+      { frameId: 0, tabId: 1, url: "https://example.com/work" });
+    now += 4_000;
+    await route(navigate, 1);
+    assert.equal(navigations.length, 2);
+  });
+}
 
 test("a handed back link is forgotten after a minute", async t => {
   let now = 1_000_000;
@@ -261,6 +283,21 @@ test("Firefox opens a container bridge the app launched", async () => {
   await navigate({ frameId: 0, tabId: 5, url });
   await request({ tabId: 5, url });
   assert.deepEqual(opened, ["https://example.com/"]);
+});
+
+test("Always Route leaves the link in its container tab alone", async t => {
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  const { opened, navigate, request } = await loadFirefoxBridge();
+  resolveSettings({ alwaysRoute: true });
+  const url = bridge("https://example.com");
+  await navigate({ frameId: 0, tabId: 5, url });
+  await request({ tabId: 5, url });
+  assert.deepEqual(opened, ["https://example.com"]);
+  await route(navigate, 9, "https://example.com/");
+  now += 10_000;
+  await route(navigate, 9, "https://example.com/");
+  assert.deepEqual(navigations, []);
 });
 
 test("Firefox refuses a container bridge that a web page requested", async () => {
