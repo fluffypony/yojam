@@ -29,6 +29,9 @@ fi
 echo "==> Removing native messaging host manifests"
 find "$HOME/Library/Application Support" -name "org.yojam.host.json" -type f -print -delete 2>/dev/null
 
+# Without this a reinstall that keeps settings would skip writing the manifests.
+defaults delete com.yojam.app lastNativeMessagingRegistrationKey >/dev/null 2>&1
+
 echo "==> Unloading Yojam login items (best-effort)"
 sfltool list-login-items 2>/dev/null | grep -i yojam >/dev/null && {
   # No CLI flag to remove; user can do this in System Settings > General > Login Items
