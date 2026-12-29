@@ -7,11 +7,11 @@ echo "=== Validating $APP ==="
 
 # Check Info.plist keys
 echo "Checking CFBundleURLTypes..."
-plutil -extract CFBundleURLTypes xml1 -o - "$APP/Contents/Info.plist" | grep -q "http" \
+plutil -extract CFBundleURLTypes xml1 -o - "$APP/Contents/Info.plist" | grep "http" >/dev/null \
   || { echo "FAIL: CFBundleURLTypes missing http scheme"; exit 1; }
 
 echo "Checking LSUIElement..."
-plutil -extract LSUIElement xml1 -o - "$APP/Contents/Info.plist" | grep -q "true" \
+plutil -extract LSUIElement xml1 -o - "$APP/Contents/Info.plist" | grep "true" >/dev/null \
   || { echo "FAIL: LSUIElement not set"; exit 1; }
 
 echo "Checking AuthenticationServices support..."
@@ -20,7 +20,7 @@ echo "Checking AuthenticationServices support..."
   || { echo "FAIL: Web authentication session support is missing"; exit 1; }
 
 echo "Checking automation entitlement..."
-codesign -d --entitlements - "$APP" 2>/dev/null | grep -q "automation.apple-events" || {
+codesign -d --entitlements - "$APP" 2>/dev/null | grep "automation.apple-events" >/dev/null || {
   echo "FAIL: Apple Events entitlement missing"
   exit 1
 }
