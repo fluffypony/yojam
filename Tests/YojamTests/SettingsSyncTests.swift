@@ -273,4 +273,57 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(store.loadBrowsers().map(\.isInstalled), [true])
         XCTAssertEqual(store.loadEmailClients().map(\.isInstalled), [false])
     }
+
+    /// Detection and iCloud change settings before, or without, a config write.
+    @MainActor
+    func testStartupKeepsNewerSettingsWhenTheCustomFileIsUnchanged() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("custom.json")
+        store.configFilePath = path.path
+        makeConfigFileManager(settingsStore: store).start()
+
+        store.verticalThreshold = 12
+        makeConfigFileManager(settingsStore: makeSettingsStore()).start()
+
+        XCTAssertEqual(makeSettingsStore().verticalThreshold, 12)
+        XCTAssertEqual(
+            try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+                .verticalThreshold,
+            12)
+    }
+
+    @MainActor
+    func testStartupImportsACustomFileEditedWhileClosed() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("custom.json")
+        store.configFilePath = path.path
+        makeConfigFileManager(settingsStore: store).start()
+        var edited = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        edited.verticalThreshold = 14
+        try JSONEncoder().encode(edited).write(to: path)
+
+        makeConfigFileManager(settingsStore: store).start()
+
+        XCTAssertEqual(store.verticalThreshold, 14)
+    }
+
+    @MainActor
+    func testStartupUpdatesTheDefaultMirrorOnlyOverItsOwnText() throws {
+        let store = makeSettingsStore()
+        let path = configDirectory.appendingPathComponent("config.json")
+        makeConfigFileManager(settingsStore: store).start()
+
+        store.verticalThreshold = 12
+        makeConfigFileManager(settingsStore: store).start()
+        var mirror = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        XCTAssertEqual(mirror.verticalThreshold, 12)
+
+        mirror.verticalThreshold = 14
+        let edited = try JSONEncoder().encode(mirror)
+        try edited.write(to: path)
+        makeConfigFileManager(settingsStore: store).start()
+        XCTAssertEqual(try Data(contentsOf: path), edited)
+    }
 }

@@ -145,6 +145,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .datastoreLocation(.applicationDefault)
         ])
 
+        // iCloud sync
+        if settingsStore.iCloudSyncEnabled {
+            iCloudSyncManager = ICloudSyncManager(
+                settingsStore: settingsStore)
+            iCloudSyncManager?.browserManager = browserManager
+            iCloudSyncManager?.ruleEngine = ruleEngine
+            iCloudSyncManager?.startSync()
+        }
+
+        // @Published notifies before the value changes. Sync reads the setting
+        // when it starts, so deliver on the next run loop turn.
+        settingsStore.$iCloudSyncEnabled.dropFirst().receive(on: RunLoop.main).sink { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.iCloudSyncManager = ICloudSyncManager(settingsStore: self.settingsStore)
+                self.iCloudSyncManager?.browserManager = self.browserManager
+                self.iCloudSyncManager?.ruleEngine = self.ruleEngine
+                self.iCloudSyncManager?.startSync()
+            } else {
+                self.iCloudSyncManager?.stopSync()
+                self.iCloudSyncManager = nil
+            }
+        }.store(in: &cancellables)
+
+        // Flat-file config sync. Mirror every exported settings change.
+        // Runs after the first iCloud merge, so that a file edited while Yojam
+        // was closed wins over the cloud copy, and before detection, so that
+        // the import cannot drop a browser that detection just found.
+        configFileManager = ConfigFileManager(settingsStore: settingsStore) { [weak self] in
+            guard let self else { return }
+            self.browserManager.browsers = self.settingsStore.loadBrowsers()
+            self.browserManager.emailClients = self.settingsStore.loadEmailClients()
+            self.browserManager.phoneClients = self.settingsStore.loadPhoneClients()
+            self.ruleEngine.reloadRules()
+            self.routingSuggestionEngine.reloadFromDefaults()
+        }
+        configFileManager?.start()
+
         // Detection layer
         changeReconciler = ChangeReconciler(browserManager: browserManager)
         appInstallMonitor = AppInstallMonitor(
@@ -212,34 +250,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startClipboardMonitor()
         }
 
-        // iCloud sync
-        if settingsStore.iCloudSyncEnabled {
-            iCloudSyncManager = ICloudSyncManager(
-                settingsStore: settingsStore)
-            iCloudSyncManager?.browserManager = browserManager
-            iCloudSyncManager?.ruleEngine = ruleEngine
-            iCloudSyncManager?.startSync()
-        }
-
         // Dynamic service toggles
         settingsStore.$clipboardMonitoringEnabled.dropFirst().sink { [weak self] enabled in
             if enabled { self?.startClipboardMonitor() }
             else { self?.clipboardMonitor?.stop(); self?.clipboardMonitor = nil }
-        }.store(in: &cancellables)
-
-        // @Published notifies before the value changes. Sync reads the setting
-        // when it starts, so deliver on the next run loop turn.
-        settingsStore.$iCloudSyncEnabled.dropFirst().receive(on: RunLoop.main).sink { [weak self] enabled in
-            guard let self else { return }
-            if enabled {
-                self.iCloudSyncManager = ICloudSyncManager(settingsStore: self.settingsStore)
-                self.iCloudSyncManager?.browserManager = self.browserManager
-                self.iCloudSyncManager?.ruleEngine = self.ruleEngine
-                self.iCloudSyncManager?.startSync()
-            } else {
-                self.iCloudSyncManager?.stopSync()
-                self.iCloudSyncManager = nil
-            }
         }.store(in: &cancellables)
 
         // R4: Debounce scanner recreation to avoid rapid teardown/setup cycles
@@ -292,17 +306,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // once per install location and version so "Open in Yojam" never
         // points at a copy that no longer exists (issue #37).
         ServicesMenuRegistration.refreshIfNeeded(settingsStore: settingsStore)
-
-        // Flat-file config sync. Mirror every exported settings change.
-        configFileManager = ConfigFileManager(settingsStore: settingsStore) { [weak self] in
-            guard let self else { return }
-            self.browserManager.browsers = self.settingsStore.loadBrowsers()
-            self.browserManager.emailClients = self.settingsStore.loadEmailClients()
-            self.browserManager.phoneClients = self.settingsStore.loadPhoneClients()
-            self.ruleEngine.reloadRules()
-            self.routingSuggestionEngine.reloadFromDefaults()
-        }
-        configFileManager?.start()
 
         drainPendingLaunchRequests()
     }

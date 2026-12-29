@@ -1,4 +1,5 @@
 import Combine
+import CryptoKit
 import Foundation
 
 /// Two-way sync between SettingsStore and a flat JSON file at
@@ -25,7 +26,15 @@ final class ConfigFileManager {
     private var pathSubscription: AnyCancellable?
     private var configSubscription: AnyCancellable?
     private var pendingWrite: DispatchWorkItem?
-    private var lastObservedData: Data?
+    /// The file text last written or imported. Its digest is stored with the
+    /// routing data, so the next launch can tell an edit from its own mirror.
+    private var lastObservedData: Data? {
+        didSet {
+            settingsStore.sharedStore.defaults.set(
+                lastObservedData.map(Self.digest), forKey: Self.digestKey)
+        }
+    }
+    private static let digestKey = "configMirrorDigest"
     private var rejectedData: Data?
     private var isApplyingExternalChange = false
     private let writeDelay: TimeInterval
@@ -89,18 +98,27 @@ final class ConfigFileManager {
         let dir = configPath.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        if isUsingCustomPath,
-           FileManager.default.fileExists(atPath: configPath.path) {
-            if importExistingConfig() {
-                // One canonical write migrates 1.2.0 mirrors away from local
-                // installation timestamps. Byte comparison keeps this a no-op
-                // once every writer is using the portable representation.
-                writeConfig()
-            }
-        } else if !FileManager.default.fileExists(atPath: configPath.path) {
+        if !FileManager.default.fileExists(atPath: configPath.path) || holdsOwnText() {
+            // Settings can have moved on since the last write (iCloud,
+            // detection, a quit before the write), so the file is stale.
+            writeConfig()
+        } else if isUsingCustomPath, importExistingConfig() {
+            // One canonical write migrates 1.2.0 mirrors away from local
+            // installation timestamps. Byte comparison keeps this a no-op
+            // once every writer is using the portable representation.
             writeConfig()
         }
         startWatching()
+    }
+
+    private func holdsOwnText() -> Bool {
+        guard let data = try? Data(contentsOf: configPath) else { return false }
+        return Self.digest(data)
+            == settingsStore.sharedStore.defaults.string(forKey: Self.digestKey)
+    }
+
+    private static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private var isUsingCustomPath: Bool {
