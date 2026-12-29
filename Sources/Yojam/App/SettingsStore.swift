@@ -368,6 +368,9 @@ final class SettingsStore: ObservableObject {
     // P2: Cached decoded results to avoid re-deserializing JSON on every routing call
     private var cachedRules: [Rule]?
     private var cachedGlobalRewriteRules: [URLRewriteRule]?
+    /// The date that an item had in the file before a hand edit got a new one. An
+    /// editor that still has the file open saves it again.
+    private var datesInOpenEditor: [UUID: Date?] = [:]
 
     static let currentImporterOfferVersion = 1
 
@@ -797,16 +800,16 @@ final class SettingsStore: ObservableObject {
             in: imported.phoneClients, local: loadPhoneClients())
         if isEdit {
             func dated(_ entries: [BrowserEntry], _ current: [BrowserEntry]) -> [BrowserEntry] {
-                Self.datingEdits(
+                datingEdits(
                     \.lastModifiedAt, in: entries.positionedByListOrder(),
                     since: current.positionedByListOrder())
             }
             imported.browsers = dated(imported.browsers, loadBrowsers())
             imported.emailClients = dated(imported.emailClients, loadEmailClients())
             imported.phoneClients = dated(imported.phoneClients, loadPhoneClients())
-            imported.rules = Self.datingEdits(
+            imported.rules = datingEdits(
                 \.lastModifiedAt, in: imported.rules, since: loadRules())
-            imported.globalRewriteRules = Self.datingEdits(
+            imported.globalRewriteRules = datingEdits(
                 \.lastModifiedAt, in: imported.globalRewriteRules, since: loadGlobalRewriteRules())
         }
         try applyImport(imported)
@@ -820,16 +823,22 @@ final class SettingsStore: ObservableObject {
 
     /// A hand edit leaves the date of an item as it was. Date it like a change
     /// in the app, or iCloud brings the earlier state back from another Mac.
-    private static func datingEdits<Item: Identifiable & Equatable>(
+    private func datingEdits<Item: Identifiable & Equatable>(
         _ date: WritableKeyPath<Item, Date?>, in edited: [Item], since current: [Item]
-    ) -> [Item] {
+    ) -> [Item] where Item.ID == UUID {
         let now = Date()
         let current = Dictionary(current.map { ($0.id, $0) }) { first, _ in first }
         return edited.map { item in
-            guard let before = current[item.id], before != item,
-                  before[keyPath: date] == item[keyPath: date] else { return item }
+            let dateInFile = item[keyPath: date]
+            guard let before = current[item.id],
+                  before[keyPath: date] == dateInFile
+                    || datesInOpenEditor[item.id] == .some(dateInFile) else { return item }
             var item = item
-            item[keyPath: date] = now
+            item[keyPath: date] = before[keyPath: date]
+            if item != before {
+                item[keyPath: date] = now
+                datesInOpenEditor[item.id] = dateInFile
+            }
             return item
         }
     }

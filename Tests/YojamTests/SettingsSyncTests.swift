@@ -579,6 +579,37 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         }
     }
 
+    /// An editor that has the file open saves the old date again.
+    @MainActor
+    func testEachHandEditFromTheSameEditorWindowGetsALaterDate() throws {
+        let store = makeSettingsStore()
+        let rule = Rule(name: "before", matchType: .domain, pattern: "a.example",
+                        targetBundleId: "com.example.browser", targetAppName: "Browser",
+                        lastModifiedAt: Date(timeIntervalSince1970: 100))
+        store.saveRules([rule])
+        var file = try JSONDecoder().decode(
+            SettingsExport.self, from: store.exportConfigMirrorJSON())
+        let index = try XCTUnwrap(file.rules.firstIndex { $0.id == rule.id })
+        func save(_ name: String) throws -> Date {
+            file.rules[index].name = name
+            file.soundEffects.toggle()
+            try store.importConfigMirrorJSON(try JSONEncoder().encode(file), isEdit: true)
+            let stored = try XCTUnwrap(store.loadRules().first { $0.id == rule.id })
+            XCTAssertEqual(stored.name, name)
+            return try XCTUnwrap(stored.lastModifiedAt)
+        }
+
+        let first = try save("one")
+        XCTAssertGreaterThan(first, Date(timeIntervalSince1970: 100))
+        let second = try save("two")
+        XCTAssertGreaterThan(second, first)
+        // The user changed something else.
+        XCTAssertEqual(try save("two"), second)
+        // The file can also bring an older state from another Mac.
+        file.rules[index].lastModifiedAt = Date(timeIntervalSince1970: 50)
+        XCTAssertEqual(try save("other Mac"), Date(timeIntervalSince1970: 50))
+    }
+
     /// `null` is not an empty list.
     @MainActor
     func testNullInAHandEditErasesNothing() throws {
