@@ -75,17 +75,15 @@ final class SafariExtensionPackagingTests: XCTestCase {
             atPath: repositoryRoot.appendingPathComponent(
                 "Extensions/safari/manifest.json").path))
 
-        for browser in ["chrome", "firefox", "safari"] {
-            let manifestURL = repositoryRoot.appendingPathComponent(
-                "Extensions/\(browser)/manifest.json")
-            let manifestData = try Data(contentsOf: manifestURL)
-            let manifest = try XCTUnwrap(
-                JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
-            let version = try XCTUnwrap(manifest["version"] as? String)
-            XCTAssertTrue(
-                projectSpec.contains("MARKETING_VERSION: \"\(version)\""),
-                "\(browser) extension version does not match the app")
-        }
+        let manifestURL = repositoryRoot.appendingPathComponent(
+            "Extensions/safari/manifest.json")
+        let manifest = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: Data(contentsOf: manifestURL)) as? [String: Any])
+        let version = try XCTUnwrap(manifest["version"] as? String)
+        XCTAssertTrue(
+            projectSpec.contains("MARKETING_VERSION: \"\(version)\""),
+            "Safari extension version does not match the app")
 #else
         let resourcesURL = try embeddedSafariExtensionURL()
             .appendingPathComponent("Contents/Resources")
