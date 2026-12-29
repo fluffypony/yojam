@@ -66,4 +66,35 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         relaunched.confirmSuggested(relaunched.suggestedBrowsers.first { $0.profileId == nil }!)
         XCTAssertTrue(store.removedBrowserBundleIds.isEmpty)
     }
+
+    @MainActor
+    func testImportKeepsCommandsThisMacAlreadyRunsAndDisablesNewOnes() throws {
+        let store = makeSettingsStore()
+        store.saveBrowsers([
+            BrowserEntry(bundleIdentifier: "com.example.zoom", displayName: "Zoom",
+                         source: .manual, customLaunchArgs: "$URL"),
+            BrowserEntry(bundleIdentifier: "/usr/bin/open", displayName: "Tool", position: 1,
+                         source: .manual, customLaunchArgs: "$URL")
+        ])
+        store.saveRules([Rule(
+            name: "approved", matchType: .domain, pattern: "a.example",
+            targetBundleId: "com.example.browser", targetAppName: "Browser",
+            ruleCustomLaunchArgs: "--flag $URL")])
+        try store.importConfigMirrorJSON(try store.exportConfigMirrorJSON())
+
+        XCTAssertEqual(store.loadBrowsers().map(\.enabled), [true, true])
+        XCTAssertEqual(store.loadRules().first { $0.name == "approved" }?.enabled, true)
+
+        // The same file now asks for other commands.
+        var foreign = try JSONDecoder().decode(
+            SettingsExport.self, from: try store.exportConfigMirrorJSON())
+        foreign.browsers[0].customLaunchArgs = "--run-this $URL"
+        foreign.browsers[1].bundleIdentifier = "/bin/sh"
+        let approved = try XCTUnwrap(foreign.rules.firstIndex { $0.name == "approved" })
+        foreign.rules[approved].ruleCustomLaunchArgs = "--other $URL"
+        try store.importConfigMirrorJSON(try JSONEncoder().encode(foreign))
+
+        XCTAssertEqual(store.loadBrowsers().map(\.enabled), [false, false])
+        XCTAssertEqual(store.loadRules().first { $0.name == "approved" }?.enabled, false)
+    }
 }

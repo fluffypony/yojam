@@ -836,6 +836,27 @@ final class SettingsStore: ObservableObject {
             withBundleIdentifier: entry.bundleIdentifier) != nil
     }
 
+    /// A target that runs more than "open this URL in that app".
+    private struct LaunchCommand: Hashable {
+        let target: String
+        let arguments: String?
+
+        init?(_ target: String, _ arguments: String?) {
+            guard target.hasPrefix("/") || arguments != nil else { return nil }
+            self.target = target
+            self.arguments = arguments
+        }
+    }
+
+    private func enabledLaunchCommands() -> Set<LaunchCommand> {
+        let entries = loadBrowsers() + loadEmailClients() + loadPhoneClients()
+        return Set(entries.filter(\.enabled).compactMap {
+            LaunchCommand($0.bundleIdentifier, $0.customLaunchArgs)
+        } + loadRules().filter(\.enabled).compactMap {
+            LaunchCommand($0.targetBundleId, $0.ruleCustomLaunchArgs)
+        })
+    }
+
     private func applyImport(_ imported: SettingsExport) throws {
         if activationMode != imported.activationMode {
             activationMode = imported.activationMode
@@ -908,29 +929,23 @@ final class SettingsStore: ObservableObject {
                 configMirrorDataDidChange.send()
             }
         }
-        // Security: disable imported entries with path-based identifiers or
-        // customLaunchArgs — these are code-execution vectors via social engineering.
-        let sanitizedBrowsers = imported.browsers.map { entry -> BrowserEntry in
-            var e = entry
-            if e.bundleIdentifier.hasPrefix("/") || e.customLaunchArgs != nil {
-                e.enabled = false
+        // Security: a path-based target or custom launch arguments run a command,
+        // so an imported file must not switch one on by itself. A command that is
+        // already enabled on this Mac keeps the state the file gives it.
+        let approved = enabledLaunchCommands()
+        func sanitized(_ entries: [BrowserEntry]) -> [BrowserEntry] {
+            entries.map { entry in
+                var e = entry
+                if let command = LaunchCommand(e.bundleIdentifier, e.customLaunchArgs),
+                   !approved.contains(command) {
+                    e.enabled = false
+                }
+                return e
             }
-            return e
         }
-        let sanitizedEmailClients = imported.emailClients.map { entry -> BrowserEntry in
-            var e = entry
-            if e.bundleIdentifier.hasPrefix("/") || e.customLaunchArgs != nil {
-                e.enabled = false
-            }
-            return e
-        }
-        let sanitizedPhoneClients = imported.phoneClients.map { entry -> BrowserEntry in
-            var e = entry
-            if e.bundleIdentifier.hasPrefix("/") || e.customLaunchArgs != nil {
-                e.enabled = false
-            }
-            return e
-        }
+        let sanitizedBrowsers = sanitized(imported.browsers)
+        let sanitizedEmailClients = sanitized(imported.emailClients)
+        let sanitizedPhoneClients = sanitized(imported.phoneClients)
         if loadBrowsers() != sanitizedBrowsers {
             saveBrowsers(sanitizedBrowsers)
         }
@@ -951,8 +966,8 @@ final class SettingsStore: ObservableObject {
                 return nil
             }
             var sanitized = rule
-            if sanitized.targetBundleId.hasPrefix("/")
-                || sanitized.ruleCustomLaunchArgs != nil {
+            if let command = LaunchCommand(sanitized.targetBundleId, sanitized.ruleCustomLaunchArgs),
+               !approved.contains(command) {
                 sanitized.enabled = false
             }
             return sanitized
