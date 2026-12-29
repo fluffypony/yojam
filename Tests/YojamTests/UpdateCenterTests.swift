@@ -41,7 +41,7 @@ final class UpdateCenterTests: XCTestCase {
     func testFailedCheckIsReportedWithoutBlame() {
         XCTAssertEqual(
             status(failed: true, lastCheck: now),
-            "Version 1.2.4 (14) \u{00B7} Couldn't reach yoj.am on the last check")
+            "Version 1.2.4 (14) \u{00B7} The last check failed")
     }
 
     func testRecentCheckReadsAsJustNow() {

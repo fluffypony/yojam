@@ -28,7 +28,8 @@ final class UpdateCenter: NSObject, ObservableObject {
     /// True while a check the user started is talking to yoj.am.
     @Published private(set) var isChecking = false
     @Published private(set) var lastCheckDate: Date?
-    /// True when the last check could not load the appcast.
+    /// True when the last check failed. Not always the network: Sparkle also refuses to
+    /// check while the app runs from a disk image or from where it was downloaded to.
     @Published private(set) var lastCheckFailed = false
 
     nonisolated static let notificationIdentifier = "com.yojam.update-available"
@@ -125,7 +126,7 @@ final class UpdateCenter: NSObject, ObservableObject {
         }
         let prefix = includesVersion ? "Version \(installedVersion) (\(installedBuild)) \u{00B7} " : ""
         if lastCheckFailed {
-            return prefix + "Couldn't reach yoj.am on the last check"
+            return prefix + "The last check failed"
         }
         guard let lastCheckDate else {
             return prefix + "Not checked yet"
