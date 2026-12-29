@@ -29,10 +29,7 @@ final class ConfigFileManager {
     /// The file text last written or imported. Its digest is stored with the
     /// routing data, so the next launch can tell an edit from its own mirror.
     private var lastObservedData: Data? {
-        didSet {
-            settingsStore.sharedStore.defaults.set(
-                lastObservedData.map(Self.digest), forKey: Self.digestKey)
-        }
+        didSet { storedDigest = lastObservedData.map(Self.digest) }
     }
     private static let digestKey = "configMirrorDigest"
     private var rejectedData: Data?
@@ -118,14 +115,20 @@ final class ConfigFileManager {
     /// Releases up to 1.3.1 stored no digest and did not import the default file
     /// at launch. It can be their last mirror or hold an edit that they ignored,
     /// so it is not imported, and a copy stays when the next write replaces it.
+    /// Its digest tells a later edit from this text.
     /// Remove once upgrades from 1.3.1 or earlier are no longer supported.
     private func keepCopyOfUnidentifiedFile() {
+        guard let data = try? Data(contentsOf: configPath) else { return }
         let copy = fallbackConfigPath.deletingLastPathComponent()
             .appendingPathComponent("config-before-1.4.0.json")
-        guard !FileManager.default.fileExists(atPath: copy.path) else { return }
         do {
-            try Data(contentsOf: configPath).write(to: copy, options: .atomic)
+            if !FileManager.default.fileExists(atPath: copy.path) {
+                try data.write(to: copy, options: .atomic)
+            }
+            storedDigest = Self.digest(data)
         } catch {
+            // Without a copy, no write may replace the text.
+            rejectedData = data
             YojamLogger.shared.log(
                 "ConfigFileManager: cannot copy the config file: \(error.localizedDescription)")
         }
@@ -137,7 +140,8 @@ final class ConfigFileManager {
     }
 
     private var storedDigest: String? {
-        settingsStore.sharedStore.defaults.string(forKey: Self.digestKey)
+        get { settingsStore.sharedStore.defaults.string(forKey: Self.digestKey) }
+        set { settingsStore.sharedStore.defaults.set(newValue, forKey: Self.digestKey) }
     }
 
     private static func digest(_ data: Data) -> String {

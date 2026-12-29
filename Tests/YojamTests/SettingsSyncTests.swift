@@ -343,10 +343,46 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(store.verticalThreshold, 13)
         XCTAssertEqual(try Data(contentsOf: path), older)
 
-        manager.writeConfig()
+        // An edit made after that launch, while Yojam is closed.
+        var edited = try JSONDecoder().decode(SettingsExport.self, from: older)
+        edited.verticalThreshold = 15
+        try JSONEncoder().encode(edited).write(to: path)
+        let next = makeConfigFileManager(settingsStore: store)
+        next.start()
+        XCTAssertEqual(store.verticalThreshold, 15)
+
+        store.verticalThreshold = 16
+        next.writeConfig()
         XCTAssertNotEqual(try Data(contentsOf: path), older)
         let copy = configDirectory.appendingPathComponent("config-before-1.4.0.json")
         XCTAssertEqual(try Data(contentsOf: copy), older)
+    }
+
+    @MainActor
+    func testADefaultFileOfUnknownOriginStaysWhenItCannotBeCopied() throws {
+        let store = makeSettingsStore()
+        let path = configDirectory.appendingPathComponent("config.json")
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let older = try store.exportConfigMirrorJSON()
+        // The link leads out of the folder, so the file itself can be written.
+        let target = FileManager.default.temporaryDirectory
+            .appendingPathComponent("yojam-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: target) }
+        try older.write(to: target)
+        try FileManager.default.createSymbolicLink(at: path, withDestinationURL: target)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500], ofItemAtPath: configDirectory.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: configDirectory.path)
+        }
+
+        store.verticalThreshold = 13
+        let manager = makeConfigFileManager(settingsStore: store)
+        manager.start()
+        manager.writeConfig()
+
+        XCTAssertEqual(try Data(contentsOf: target), older)
     }
 
     /// Releases up to 1.3.1 kept the order of email clients and of rules with
