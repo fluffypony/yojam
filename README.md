@@ -21,7 +21,7 @@ Yojam fixes that. Set it as your default browser, and it catches every link you 
 - **Clipboard monitor:** Optionally watches your clipboard and offers to open copied links.
 - **Auto-learning:** Yojam notices which browser you pick for each domain and starts suggesting it automatically.
 - **Import from Bumpr, Choosy, or Finicky:** On first launch, Quick Start finds installed apps and offers an import. Review compatible routes, rewrites, and conversion warnings before Yojam adds selected items. Yojam skips duplicates. Finicky configs are parsed, not run.
-- **Flat-file config:** A live-editable JSON copy of your setup at `~/Library/Application Support/Yojam/config.json`. Edits in the file get picked up by the app in real time, and vice-versa. Good for dotfile repos or scripted changes.
+- **Flat-file config:** A live-editable JSON copy of your setup at `~/Library/Application Support/Yojam/config.json`. Edits in the file get picked up by the app in real time, and vice-versa. Yojam reads edits made while it was not running when it starts. If any edits are invalid, it does not modify the file until they are corrected. Rules or browsers in the file that launch an executable or custom command arrive disabled, unless the same command is already enabled on this Mac. Good for dotfile repos or scripted changes.
 - **iCloud sync:** Your rules and browser setups sync across all your Macs, with per-rule machine scope for rules that should only run on one Mac.
 - **Shortcuts integration:** "Open URL in Browser" and "Apply URL Rules" intents for automation.
 - **Menu bar only:** No dock icon, no Cmd+Tab entry. Just a menu bar icon with Link History and quick access to preferences.
@@ -33,10 +33,10 @@ Yojam picks up links from every source macOS can offer:
 - Clicks in any app that opens `http`/`https` URLs (the default-browser path).
 - Sign-in windows from apps that use `ASWebAuthenticationSession`, such as Slack and Claude.
 - Finder double-clicks on `.html`, `.xhtml`, `.webloc`, `.inetloc`, and `.url` files.
-- **Handoff** — pages you continue from another Apple device.
-- **AirDrop** — links arrive as `.webloc` files, which Yojam unwraps transparently.
+- **Handoff**: pages you continue from another Apple device.
+- **AirDrop**: links arrive as `.webloc` files, which Yojam unwraps transparently.
 - **macOS Share menu**, via the bundled Share Extension.
-- **Services menu** — highlight any URL in any Cocoa app, right-click, choose *Open in Yojam*.
+- **Services menu**: Right-click on a link or selected text containing a URL and choose *Open in Yojam*.
 - **Browser extensions** for Safari, Chrome, and Firefox.
 - The `yojam://` URL scheme, for Shortcuts, Raycast, Alfred, shell scripts, and any other automation.
 
@@ -76,7 +76,7 @@ Build and run from Xcode. On first launch, Yojam asks to become your default bro
 ### Building the extensions
 
 - The **Share Extension**, **Safari Web Extension**, and **native messaging host** are Xcode-only targets. `swift build` only builds the bare Yojam executable and `YojamCore` library.
-- `Extensions/build.sh` produces `dist/yojam-chrome.zip` and `dist/yojam-firefox.xpi` from the shared WebExtension source. Signing and store submission are out of scope for this script.
+- `Extensions/build.sh` produces `dist/yojam-chrome.zip` and `dist/yojam-firefox-unsigned.xpi` from the shared WebExtension source. Signing and store submission are out of scope for this script.
 
 ## Release engineering
 
@@ -118,7 +118,7 @@ The outputs are:
 - `build/Yojam-<version>.dmg`, the signed and notarised installer.
 - `build/releases/appcast.xml`, with the version, download URLs, file lengths, and Sparkle signatures.
 - The DMGs and any `.delta` files in `build/releases/` that the appcast references. The script signs and verifies these update files.
-- `Extensions/dist/yojam-chrome.zip` and `Extensions/dist/yojam-firefox.xpi`. The Firefox XPI from this script is unsigned; Mozilla signing is a separate step.
+- `Extensions/dist/yojam-chrome.zip` and `Extensions/dist/yojam-firefox-unsigned.xpi`. For Firefox, an additional signing process at Mozilla generates `yojam-firefox.xpi`.
 
 ### Firefox Add-ons updates
 
@@ -149,7 +149,7 @@ Keep the listing's permission and data-use declarations aligned with the package
 1. Tag the release commit as `v<version>` and push the commit and tag.
 2. Publish the versioned DMG and every delta referenced by the appcast at `https://yoj.am/releases/`. Keep older files available for clients that cached an earlier feed.
 3. Replace `https://yoj.am/yojam.dmg` with the new DMG and publish the generated feed at `https://yoj.am/appcast.xml`. Make the download files available before the feed, or deploy them together atomically. Preserve the generated `/releases/` enclosure URLs and signatures.
-4. Create the GitHub release for the tag. Attach the DMG and both extension packages, and include release notes with any installation requirements.
+4. Create the GitHub release for the tag, including release notes and installation requirements, uploading the DMG, Chrome ZIP, and signed `yojam-firefox.xpi` (not the `-unsigned` one).
 5. Check the live feed and all its enclosure URLs. Verify that the hosted DMG has the same SHA-256 hash as the local release. Open an older installed version, use *Check for Updates*, and complete the update. Check the hourly update reminder too, including Preferences when the menu bar icon is hidden.
 6. Once the downloads are live, open the Homebrew cask update:
 
@@ -165,7 +165,7 @@ When you click a link anywhere on your Mac, Yojam processes it through a pipelin
 
 1. **Global rewrites** - URL transformations (regex find/replace)
 2. **Tracker scrubbing** - Strips tracking parameters (skipped for `mailto:` so subjects and bodies stay intact)
-3. **Rule matching** - Checks the clean URL against your routing rules top-to-bottom. First match wins.
+3. **Rule matching** - Checks the clean URL against your routing rules top-to-bottom. First match wins. Rules matching `mailto:` links must have a pattern containing `mailto` or an `@`, a target of an email client, or be from Finicky.
 4. **Browser-specific rewrites** - Per-browser transforms after the target is determined
 5. **Open or pick** - If a rule matches, the link fires immediately. Otherwise, the picker appears at your cursor.
 
@@ -187,17 +187,25 @@ Shift also acts as a one-off escape hatch in the other modes: it skips matching 
 | ←→ / ↑↓ | Move selection |
 | Enter / Space | Open in selected browser |
 | Cmd+C | Copy URL to clipboard |
-| Esc | Dismiss picker |
+| Esc | Skip this link |
+
+Any additional links received while the picker is open are held in a queue, and the number of links is displayed in the picker. Pressing Esc will dismiss the current link and bring up the next one. However, if you click somewhere else or switch to another app, all links are discarded, including any that are queued.
 
 ## Rules
 
 Yojam ships with built-in rules for Zoom, Telegram, Slack, Discord, Spotify, Apple Music, FaceTime, Apple Maps, Microsoft Teams, Figma, Linear, Notion, WhatsApp, Signal, App Store, TestFlight, and Podcasts. They auto-disable when the target app isn't installed and re-enable when it is. Built-in rules are also fully editable - tweak, duplicate, or delete them, and *Restore Default Rules* in Advanced brings them back.
 
-Discord ignores plain web links handed to it, so Yojam converts `discord.com` channel, message, and invite links (and `discord.gg` invites) to `discord://` deep links at launch time. The URL tester shows the converted link.
+When links are opened in apps like Discord or Slack, the app is activated but the link is not opened. To work around this, Yojam rewrites the links when opening them in these apps, converting `discord.com` channel, message, and invite links (and `discord.gg` invites) to `discord://` links and Slack links to `slack://` links that open the message, thread, or file. The rewritten link is displayed in the URL tester.
 
 Add your own rules matching on all URLs, domain (exact), domain suffix, URL prefix, URL substring, or regex. A rule can also filter by source app. Add several apps to the same rule to accept links from any of them; the URL condition still applies.
 
+URL prefixes like `https://example.com` will not match `example.com.evil.net`. Prefixes for paths are treated as literal prefixes, so `/team` will also match `/teams`. Use a trailing `/` to match only that directory.
+
 To send links from several work apps to one browser profile, create a rule in **Link Handling**, select **All URLs**, and add each app under **Source Apps**. Choose the target browser and its **Profile**, then save. You only need one rule, and iCloud sync keeps the source list together. Update each Mac to 1.3.0 or later before you use multi-app rules there.
+
+If a rule's browser entry is disabled or missing, the picker is displayed with an explanation. Rules that specify a profile will open in that profile even without the browser entry.
+
+Apps may re-open links using actions like *Open in browser*. To prevent links from immediately being re-opened, rules targeting the app a link was received from are not run.
 
 ### Per-rule overrides
 
@@ -233,13 +241,15 @@ For example, you could write a rule like: *Source App = `com.yojam.source.handof
 
 ## Share Extension
 
-The Share Extension adds "Open in Yojam" to the macOS share menu. It shows up in Safari, Notes, Mail, Finder, Reminders, Photos, and other apps that support the share sheet. One tap forwards the URL to Yojam silently.
+The Share Extension integrates "Open in Yojam" into the macOS share menu in Safari and other apps when sharing a web page, link, or text containing a link. Choosing "Open in Yojam" will send the link directly to Yojam.
 
-To enable it: **System Settings > Privacy & Security > Extensions > Sharing**, then turn on Yojam.
+The extension can be enabled in **System Settings > General > Login Items & Extensions > Sharing** by enabling Yojam. In macOS 14, this is found under **Privacy & Security > Extensions > Sharing**.
 
 ## Services menu
 
-The "Open in Yojam" entry appears in the Services menu in every Cocoa app. Highlight any URL text, right-click, and pick it from the Services submenu.
+Most apps on macOS have "Open in Yojam" in the Services menu. Right-click on a link or selected text containing a URL and choose "Open in Yojam" from the Services submenu.
+
+When using Chrome or other Chromium browsers, only the text of a link is provided to services. Yojam can retrieve the URL, but this requires Accessibility access (**System Settings > Privacy & Security > Accessibility**). If this is not available, an explanation for why a link was not opened is displayed. *Open Link in Yojam* from the browser extension does not require this.
 
 To add a global keyboard shortcut: **System Settings > Keyboard > Keyboard Shortcuts > Services**, find "Open in Yojam", and assign a shortcut.
 
@@ -251,7 +261,9 @@ Ships inside Yojam.app. Enable it in **Safari > Settings > Extensions**.
 
 ### Chrome / Brave / Edge / Vivaldi / Arc
 
-Download `yojam-chrome.zip` from the [latest GitHub release](https://github.com/fluffypony/yojam/releases/latest), unzip it, then load the extracted folder as an unpacked extension. Until a stable Chrome Web Store ID is published, the unpacked build uses the `yojam://` fallback and Chrome may ask once before handing the link to Yojam. The no-prompt native-messaging path will be enabled for the store build.
+Install [Yojam from the Chrome Web Store](https://chromewebstore.google.com/detail/yojam/mihhccgnhhpnneogbjlifpilfgfhbiam). This version of the extension communicates directly with the Mac app, so Chrome does not prompt when sharing a link.
+
+Alternatively, `yojam-chrome.zip` can be downloaded from the [latest GitHub release](https://github.com/fluffypony/yojam/releases/latest), unpacked, and loaded as an unpacked extension. Since Yojam does not know the ID of the unpacked extension, `yojam://` links are used and Chrome may prompt when sharing a link with Yojam.
 
 ### Firefox
 
@@ -321,14 +333,14 @@ Settings can be exported as JSON and imported on another machine.
 
 ## Permissions
 
-- **App Group** `group.org.yojam.shared` — shared storage between the main app and its extensions.
-- **iCloud Key-Value Store** — for settings sync (off by default).
-- **Apple Events** — for AppleScript-based private windows in Safari and Orion.
-- **Accessibility** — only required if you use per-rule display targeting to move browser windows after they open. Granted in System Settings > Privacy & Security > Accessibility.
+- **App Group** `group.org.yojam.shared`: shared storage between the main app and its extensions.
+- **iCloud Key-Value Store**: for settings sync (off by default).
+- **Apple Events**: for AppleScript-based private windows in Safari and Orion.
+- **Accessibility**: Only required for per-rule display targeting, Safari and Orion private windows, and links from the Services menu in Chromium browsers. Can be enabled in System Settings > Privacy & Security > Accessibility.
 
 The first time certain features are used, macOS will show:
 - A protocol-handler confirmation for `yojam://` (from browser extension fallback path).
-- A prompt to enable the Share Extension (System Settings > Extensions > Sharing).
+- A prompt to enable the Share Extension (System Settings > General > Login Items & Extensions > Sharing).
 - A prompt to enable the Safari Web Extension (Safari > Settings > Extensions).
 
 ## Privacy
@@ -343,13 +355,14 @@ See the [privacy policy](https://yoj.am/privacy.html) for the data handled by ea
 
 ## Troubleshooting
 
-- **Handoff link doesn't appear** — Confirm Yojam is your default browser, and that Handoff is on in System Settings > General > AirDrop & Handoff.
-- **Services menu item missing or does nothing** — Open Preferences > Integrations and click *Repair* next to Services menu. macOS keeps its own list of service providers and can keep pointing at an old copy of Yojam after an update or an OS upgrade. If the entry still does not appear, check System Settings > Keyboard > Keyboard Shortcuts > Services and make sure *Open in Yojam* is ticked. Releases before 1.2.4 declared the service in a way macOS treats as legacy, which left it switched off by default.
-- **Share Extension missing** — Enable it in System Settings > Privacy & Security > Extensions > Sharing.
-- **Browser extension button does nothing** — Go to Preferences > Integrations and click "Reinstall Browser Helpers" to rewrite native messaging manifests.
-- **Safari extension not showing** — Enable it in Safari > Settings > Extensions.
-- **AirDropped link file opens in Finder instead** — Set Yojam as the default handler for `.webloc` from Preferences > Integrations.
-- **Pre-release settings missing** — This release stores all routing state in an App Group container. If you upgraded from a pre-release build, your old preferences in `~/Library/Preferences/com.yojam.app.plist` are not read. Reconfigure from Preferences.
+- **Handoff link doesn't appear**: Confirm Yojam is your default browser, and that Handoff is on in System Settings > General > AirDrop & Handoff.
+- **Services menu item missing or does nothing**: Open Preferences > Integrations and click *Repair* next to Services menu. macOS keeps its own list of service providers and can keep pointing at an old copy of Yojam after an update or an OS upgrade. If the entry still does not appear, check System Settings > Keyboard > Keyboard Shortcuts > Services and make sure *Open in Yojam* is ticked. Releases before 1.2.4 declared the service in a way macOS treats as legacy, which left it switched off by default. In Chromium browsers, links also require Accessibility access (see [Services menu](#services-menu)).
+- **Share Extension missing**: Can be enabled in System Settings > General > Login Items & Extensions > Sharing, or on macOS 14 in Privacy & Security > Extensions > Sharing. Versions before 1.4.0 do not appear here as the app was missing a declaration required by macOS, so update first.
+- **Links open slowly**: Enable *Debug Logging* in Preferences > Advanced and re-open the link, then check `~/Library/Logs/Yojam/yojam.log`. This includes the time the link was held by Yojam and the time taken by the browser to accept the link. Opening a link in a Chromium browser with a profile requires an additional browser process, adding roughly a tenth of a second, unless it is the only profile. While `yojam.log` does not include links, `decisions.jsonl` in the same directory includes hosts and paths, so check it before sharing.
+- **Browser extension button does nothing**: Go to Preferences > Integrations and click "Reinstall Browser Helpers" to rewrite native messaging manifests.
+- **Safari extension not showing**: Enable it in Safari > Settings > Extensions.
+- **AirDropped link file opens in Finder instead**: Set Yojam as the default handler for `.webloc` from Preferences > Integrations.
+- **Pre-release settings missing**: This release stores all routing state in an App Group container. If you upgraded from a pre-release build, your old preferences in `~/Library/Preferences/com.yojam.app.plist` are not read. Reconfigure from Preferences.
 
 ## License
 
