@@ -161,9 +161,9 @@ const route = (navigate, tabId, url = "https://example.com/work") =>
   navigate({ frameId: 0, tabId, url });
 const storageArea = (data = {}) => ({
   data,
-  get: async key => (key in data ? { [key]: data[key] } : {}),
+  get: async key => (key === null ? { ...data } : key in data ? { [key]: data[key] } : {}),
   set: async values => Object.assign(data, values),
-  remove: async key => { delete data[key]; },
+  remove: async keys => { for (const key of [keys].flat()) delete data[key]; },
 });
 
 test("a link Yojam hands back loads in its new tab, once", async () => {
@@ -263,4 +263,31 @@ test("Firefox ignores a container bridge that a web page requested", async () =>
   await request({ tabId: 5, url, originUrl: "https://attacker.example/" });
   assert.deepEqual(opened, []);
   assert.deepEqual(navigations, []);
+});
+
+test("storing a handoff drops the expired ones", async t => {
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  const session = storageArea({ unrelated: "kept" });
+  chrome.storage.session = session;
+  const navigate = await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  await route(navigate, 1, "https://example.com/old");
+  now += 30_000;
+  await route(navigate, 2, "https://example.com/recent");
+  now += 31_000;
+  await route(navigate, 3, "https://example.com/new");
+  assert.deepEqual(Object.keys(session.data).sort(), ["handoff:https://example.com/new",
+    "handoff:https://example.com/recent", "unrelated"]);
+});
+
+test("a full handoff store does not stop routing", async () => {
+  chrome.storage.session = {
+    ...storageArea(),
+    set: async () => { throw new Error("QuotaExceededError"); },
+  };
+  const navigate = await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  await route(navigate, 1);
+  assert.equal(navigations.length, 1);
 });

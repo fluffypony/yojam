@@ -58,9 +58,10 @@ function isRoutedRecently(tabId) {
 const HANDOFF_MS = 60_000;
 const memory = new Map();
 const handoffs = chrome.storage?.session ?? {
-  get: async (key) => ({ [key]: memory.get(key) }),
+  get: async (key) =>
+    key === null ? Object.fromEntries(memory) : { [key]: memory.get(key) },
   set: async (values) => Object.entries(values).forEach(([k, v]) => memory.set(k, v)),
-  remove: async (key) => memory.delete(key),
+  remove: async (keys) => [keys].flat().forEach((key) => memory.delete(key)),
 };
 
 async function takeHandoff(tabId, url) {
@@ -69,6 +70,20 @@ async function takeHandoff(tabId, url) {
   if (!handoff || handoff.tabId === tabId || handoff.expires < Date.now()) return false;
   await handoffs.remove(key);
   return true;
+}
+
+// Most links never come back, so each new one clears out the expired.
+async function rememberHandoff(tabId, url) {
+  const now = Date.now();
+  try {
+    const stored = await handoffs.get(null);
+    const expired = Object.keys(stored).filter(
+      (key) => key.startsWith("handoff:") && stored[key].expires < now);
+    if (expired.length) await handoffs.remove(expired);
+    await handoffs.set({ [`handoff:${url}`]: { tabId, expires: now + HANDOFF_MS } });
+  } catch (e) {
+    console.warn("Yojam could not remember a routed link", e);
+  }
 }
 
 function showContainerError(tabId) {
@@ -85,9 +100,7 @@ async function routeNavigation(d) {
   if (isRoutedRecently(d.tabId)) return;
 
   routedTabs.set(d.tabId, Date.now() + 3000);
-  await handoffs.set({
-    [`handoff:${d.url}`]: { tabId: d.tabId, expires: Date.now() + HANDOFF_MS },
-  });
+  await rememberHandoff(d.tabId, d.url);
   const yojamURL = buildYojamURL(d.url, getSourceSentinel());
   await chrome.tabs.update(d.tabId, { url: yojamURL });
 }
