@@ -310,7 +310,7 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
     }
 
     @MainActor
-    func testStartupUpdatesTheDefaultMirrorOnlyOverItsOwnText() throws {
+    func testStartupUpdatesTheDefaultFileAndImportsEditsToIt() throws {
         let store = makeSettingsStore()
         let path = configDirectory.appendingPathComponent("config.json")
         makeConfigFileManager(settingsStore: store).start()
@@ -321,10 +321,26 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(mirror.verticalThreshold, 12)
 
         mirror.verticalThreshold = 14
-        let edited = try JSONEncoder().encode(mirror)
-        try edited.write(to: path)
+        try JSONEncoder().encode(mirror).write(to: path)
         makeConfigFileManager(settingsStore: store).start()
-        XCTAssertEqual(try Data(contentsOf: path), edited)
+        XCTAssertEqual(store.verticalThreshold, 14)
+    }
+
+    /// The first launch after an update from 1.3.1, which stored no digest.
+    @MainActor
+    func testStartupLeavesADefaultFileOfUnknownOriginAlone() throws {
+        let store = makeSettingsStore()
+        store.verticalThreshold = 12
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("config.json")
+        let older = try store.exportConfigMirrorJSON()
+        try older.write(to: path)
+
+        store.verticalThreshold = 13
+        makeConfigFileManager(settingsStore: store).start()
+
+        XCTAssertEqual(store.verticalThreshold, 13)
+        XCTAssertEqual(try Data(contentsOf: path), older)
     }
 
     /// A config file can be older than the cloud copy. Importing it at launch

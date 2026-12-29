@@ -102,7 +102,10 @@ final class ConfigFileManager {
             // Settings can have moved on since the last write (iCloud,
             // detection, a quit before the write), so the file is stale.
             writeConfig()
-        } else if isUsingCustomPath, importExistingConfig() {
+        } else if isUsingCustomPath || storedDigest != nil, importExistingConfig() {
+            // Someone edited the file while Yojam was closed. Without a digest
+            // the default file can also be an older mirror, so it is left alone.
+            //
             // One canonical write migrates 1.2.0 mirrors away from local
             // installation timestamps. Byte comparison keeps this a no-op
             // once every writer is using the portable representation.
@@ -113,8 +116,11 @@ final class ConfigFileManager {
 
     private func holdsOwnText() -> Bool {
         guard let data = try? Data(contentsOf: configPath) else { return false }
-        return Self.digest(data)
-            == settingsStore.sharedStore.defaults.string(forKey: Self.digestKey)
+        return Self.digest(data) == storedDigest
+    }
+
+    private var storedDigest: String? {
+        settingsStore.sharedStore.defaults.string(forKey: Self.digestKey)
     }
 
     private static func digest(_ data: Data) -> String {
