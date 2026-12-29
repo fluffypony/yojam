@@ -175,6 +175,24 @@ final class NativeMessagingInstallerTests: IsolatedSettingsTestCase {
     }
 
     @MainActor
+    func testRemovalForgetsRegistrationSoReinstallWritesAgain() throws {
+        let store = makeSettingsStore()
+        let files = MemoryFiles()
+        let expected = try plan(ids: [firstID])
+        reconcile(plan: expected, settingsStore: store, files: files.access)
+
+        NativeMessagingInstaller.removeAll(
+            settingsStore: store,
+            applicationSupportDirectory: configDirectory.appendingPathComponent("Fake Application Support"),
+            files: files.access)
+        XCTAssertTrue(files.contents.isEmpty)
+        files.clearOperations()
+
+        reconcile(plan: expected, settingsStore: makeSettingsStore(), files: files.access)
+        XCTAssertEqual(files.writes.count, 2)
+    }
+
+    @MainActor
     func testReadFailureDoesNotOverwriteTheExistingManifest() throws {
         let store = makeSettingsStore()
         let files = MemoryFiles()

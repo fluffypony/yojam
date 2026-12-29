@@ -142,14 +142,20 @@ enum NativeMessagingInstaller {
         return succeeded
     }
 
-    /// Remove all manifests managed by Yojam (used by Uninstall flow).
-    static func removeAll() {
-        let appSupport = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support")
-        for entry in chromiumPaths {
-            removeManifest(at: appSupport.appendingPathComponent(entry.relativePath))
+    /// Remove all manifests managed by Yojam (used by Uninstall flow). The
+    /// registration key goes too, so a reinstall that keeps settings writes them again.
+    @MainActor
+    static func removeAll(
+        settingsStore: SettingsStore,
+        applicationSupportDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support"),
+        files: FileAccess = .live
+    ) {
+        for path in chromiumPaths.map(\.relativePath) + [firefoxPath] {
+            try? files.remove(applicationSupportDirectory
+                .appendingPathComponent(path).appendingPathComponent("\(hostName).json"))
         }
-        removeManifest(at: appSupport.appendingPathComponent(firefoxPath))
+        settingsStore.lastNativeMessagingRegistrationKey = nil
     }
 
     /// Check if at least one native messaging manifest is installed.
@@ -281,12 +287,5 @@ enum NativeMessagingInstaller {
             return false
         }
         return existingJSON == expectedJSON
-    }
-
-    private static func removeManifest(at directory: URL) {
-        let filePath = directory.appendingPathComponent("\(hostName).json")
-        if FileManager.default.fileExists(atPath: filePath.path) {
-            try? FileManager.default.removeItem(at: filePath)
-        }
     }
 }

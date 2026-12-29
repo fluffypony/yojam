@@ -8,11 +8,11 @@ import YojamCore
 enum UninstallManager {
 
     @MainActor
-    static func uninstall(removePreferences: Bool) {
+    static func uninstall(removePreferences: Bool, settingsStore: SettingsStore) {
         YojamLogger.shared.log("Uninstall starting (removePreferences=\(removePreferences))")
 
         // 1. Remove native messaging manifests.
-        NativeMessagingInstaller.removeAll()
+        NativeMessagingInstaller.removeAll(settingsStore: settingsStore)
 
         // 1b. Unload and remove the self-cleanup LaunchAgent so it does not
         // fire after we intentionally remove everything.

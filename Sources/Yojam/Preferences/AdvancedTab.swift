@@ -68,7 +68,8 @@ struct AdvancedTab: View {
         }
         .alert("Uninstall Yojam?", isPresented: $showingUninstallConfirmation) {
             Button("Uninstall", role: .destructive) {
-                UninstallManager.uninstall(removePreferences: uninstallRemovePrefs)
+                UninstallManager.uninstall(
+                    removePreferences: uninstallRemovePrefs, settingsStore: settingsStore)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
