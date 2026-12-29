@@ -114,6 +114,7 @@ async function restoreState() {
 }
 
 async function saveState() {
+  await ready;
   const now = Date.now();
   const current = (entries) =>
     Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.expires > now));

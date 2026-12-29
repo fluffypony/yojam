@@ -394,6 +394,27 @@ test("Always Route leaves the link in its container tab alone", async t => {
   assert.deepEqual(navigations, []);
 });
 
+test("a container link that wakes the event page does not erase the stored links", async () => {
+  const stored = { [page]: { tabId: 1, expires: Date.now() + 60_000 } };
+  const session = storageArea({ handoffs: stored });
+  const { get } = session;
+  let restore;
+  session.get = async keys => {
+    await new Promise(resolve => { restore = resolve; });
+    return get(keys);
+  };
+  chrome.storage.session = session;
+  const { opened, request } = await loadFirefoxBridge();
+  resolveSettings({ alwaysRoute: true });
+  await request({ tabId: 5, url: bridge("https://example.com/") });
+  assert.deepEqual(opened, ["https://example.com/"]);
+  assert.deepEqual(session.data.handoffs, stored);
+  restore();
+  await new Promise(resolve => setTimeout(resolve));
+  assert.deepEqual(session.data.handoffs, stored);
+  assert.deepEqual(Object.keys(session.data.loading), ["9"]);
+});
+
 test("Firefox refuses a container bridge that a web page requested", async () => {
   const { opened, navigate, request } = await loadFirefoxBridge();
   const url = bridge("https://bank.example/transfer");
