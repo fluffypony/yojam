@@ -203,7 +203,7 @@ URL prefixes like `https://example.com` will not match `example.com.evil.net`. P
 
 To send links from several work apps to one browser profile, create a rule in **Link Handling**, select **All URLs**, and add each app under **Source Apps**. Choose the target browser and its **Profile**, then save. You only need one rule, and iCloud sync keeps the source list together. Update each Mac to 1.3.0 or later before you use multi-app rules there.
 
-If a rule's browser entry is disabled or missing, the picker is displayed with an explanation. Rules that specify a profile will open in that profile even without the browser entry.
+The picker will be shown, with an explanation, when a rule's browser entry is missing or disabled. When the rule specifies a profile, that profile will be used, unless either that entry or the one that would be used instead by Yojam has custom data directory or command-line arguments - a profile with the same name there may be a different profile, and the picker will be shown.
 
 Apps may re-open links using actions like *Open in browser*. To prevent links from immediately being re-opened, rules targeting the app a link was received from are not run.
 
