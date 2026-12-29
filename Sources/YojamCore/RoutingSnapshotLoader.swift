@@ -85,7 +85,8 @@ public enum RoutingSnapshotLoader {
             emailClients: emailClients.filter(filterEntry),
             phoneClients: phoneClients.filter(filterEntry),
             rules: filteredRules,
-            globalRewriteRules: globalRewrites.filter { $0.enabled && $0.scope == .global },
+            globalRewriteRules: globalRewrites.map(BuiltInRewriteRules.current)
+                .filter { $0.enabled && $0.scope == .global },
             utmStripParameters: utm,
             globalUTMStrippingEnabled: globalUTMStripping,
             activationMode: activation,

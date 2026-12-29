@@ -635,6 +635,7 @@ final class SettingsStore: ObservableObject {
         let savedRules: [URLRewriteRule]
         do {
             savedRules = try JSONDecoder().decode([URLRewriteRule].self, from: data)
+                .map(BuiltInRewriteRules.current)
         } catch {
             YojamLogger.shared.log("Failed to decode rewrite rules: \(error.localizedDescription)")
             return BuiltInRewriteRules.all
