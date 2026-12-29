@@ -116,8 +116,6 @@ final class BrowserManager: ObservableObject {
     }
 
     private func performInitialDetection() {
-        // A list built from scratch (first launch, Re-detect) starts clean.
-        settingsStore.forgetRemovedBrowsers()
         let httpHandlers = NSWorkspace.shared.urlsForApplications(
             toOpen: URL(string: "https://example.com")!)
         var position = 0
@@ -143,6 +141,8 @@ final class BrowserManager: ObservableObject {
             }
         }
         save()
+        // A list built from scratch (first launch, Re-detect) starts clean.
+        settingsStore.forgetRemovedBrowsers()
     }
 
     private func addDefaultEmailClients() {

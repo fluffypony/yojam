@@ -406,4 +406,19 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(moved?.map(\.name), ["two", "one"])
         XCTAssertEqual(moved?.map(\.lastModifiedAt), [nil, rewrites[0].lastModifiedAt])
     }
+
+    /// Re-detect saves the new list over the old one, which must not count as
+    /// the user removing what is missing from it.
+    @MainActor
+    func testRedetectForgetsRemovedBrowsers() {
+        let store = makeSettingsStore()
+        store.saveEmailClients([])
+        store.savePhoneClients([])
+        store.saveBrowsers([BrowserEntry(bundleIdentifier: "com.example.gone", displayName: "Gone")])
+        let manager = BrowserManager(settingsStore: store)
+
+        manager.redetect()
+
+        XCTAssertTrue(store.removedBrowserBundleIds.isEmpty)
+    }
 }
