@@ -107,31 +107,36 @@ final class ConfigFileManager {
             // once every writer is using the portable representation.
             if importExistingConfig(isEdit: storedDigest != nil) { writeConfig() }
         } else {
-            keepCopyOfUnidentifiedFile()
+            replaceUnidentifiedFile()
         }
         startWatching()
     }
 
     /// Releases up to 1.3.1 stored no digest and did not import the default file
-    /// at launch. It can be their last mirror or hold an edit that they ignored,
-    /// so it is not imported, and a copy stays when the next write replaces it.
-    /// Its digest tells a later edit from this text.
+    /// at launch. It can be older than the settings, or hold an edit that they
+    /// ignored. So the settings replace it, and a copy stays.
     /// Remove once upgrades from 1.3.1 or earlier are no longer supported.
-    private func keepCopyOfUnidentifiedFile() {
+    private func replaceUnidentifiedFile() {
         guard let data = try? Data(contentsOf: configPath) else { return }
-        let copy = fallbackConfigPath.deletingLastPathComponent()
-            .appendingPathComponent("config-before-1.4.0.json")
+        let digest = Self.digest(data)
+        let folder = fallbackConfigPath.deletingLastPathComponent()
+        var copy = folder.appendingPathComponent("config-before-1.4.0.json")
+        if FileManager.default.fileExists(atPath: copy.path),
+           (try? Data(contentsOf: copy)) != data {
+            copy = folder.appendingPathComponent("config-before-1.4.0-\(digest.prefix(8)).json")
+        }
         do {
-            if !FileManager.default.fileExists(atPath: copy.path) {
-                try data.write(to: copy, options: .atomic)
-            }
-            storedDigest = Self.digest(data)
+            try data.write(to: copy, options: .atomic)
         } catch {
             // Without a copy, no write may replace the text.
             rejectedData = data
             YojamLogger.shared.log(
                 "ConfigFileManager: cannot copy the config file: \(error.localizedDescription)")
+            return
         }
+        // A text that does not import stays. Its digest tells a correction from it.
+        storedDigest = digest
+        writeConfig()
     }
 
     private func holdsOwnText() -> Bool {

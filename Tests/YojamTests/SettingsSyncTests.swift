@@ -336,26 +336,60 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         let older = try store.exportConfigMirrorJSON()
         try older.write(to: path)
 
+        // 1.3.1 quit before it could write this change to the file.
         store.verticalThreshold = 13
-        let manager = makeConfigFileManager(settingsStore: store)
-        manager.start()
+        makeConfigFileManager(settingsStore: store).start()
 
         XCTAssertEqual(store.verticalThreshold, 13)
-        XCTAssertEqual(try Data(contentsOf: path), older)
-
-        // An edit made after that launch, while Yojam is closed.
-        var edited = try JSONDecoder().decode(SettingsExport.self, from: older)
-        edited.verticalThreshold = 15
-        try JSONEncoder().encode(edited).write(to: path)
-        let next = makeConfigFileManager(settingsStore: store)
-        next.start()
-        XCTAssertEqual(store.verticalThreshold, 15)
-
-        store.verticalThreshold = 16
-        next.writeConfig()
-        XCTAssertNotEqual(try Data(contentsOf: path), older)
+        XCTAssertEqual(try Data(contentsOf: path), try store.exportConfigMirrorJSON())
         let copy = configDirectory.appendingPathComponent("config-before-1.4.0.json")
         XCTAssertEqual(try Data(contentsOf: copy), older)
+
+        // An edit made after that launch, while Yojam is closed.
+        var edited = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        edited.soundEffects.toggle()
+        try JSONEncoder().encode(edited).write(to: path)
+        makeConfigFileManager(settingsStore: store).start()
+        XCTAssertEqual(store.soundEffectsEnabled, edited.soundEffects)
+        XCTAssertEqual(store.verticalThreshold, 13)
+    }
+
+    @MainActor
+    func testACopyOfAnEarlierDefaultFileDoesNotStandForThisOne() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let earlier = Data("an earlier file".utf8)
+        try earlier.write(to: configDirectory.appendingPathComponent("config-before-1.4.0.json"))
+        let older = try store.exportConfigMirrorJSON()
+        try older.write(to: configDirectory.appendingPathComponent("config.json"))
+        store.verticalThreshold = 13
+
+        makeConfigFileManager(settingsStore: store).start()
+
+        let copies = try FileManager.default.contentsOfDirectory(
+            at: configDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("config-before-1.4.0") }
+        XCTAssertEqual(Set(try copies.map { try Data(contentsOf: $0) }), [earlier, older])
+    }
+
+    /// The digest of the text tells a correction from it.
+    @MainActor
+    func testACorrectedDefaultFileOfUnknownOriginIsImported() throws {
+        let store = makeSettingsStore()
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("config.json")
+        var edited = try JSONDecoder().decode(
+            SettingsExport.self, from: store.exportConfigMirrorJSON())
+        edited.verticalThreshold = 14
+        let text = try XCTUnwrap(String(data: JSONEncoder().encode(edited), encoding: .utf8))
+        let broken = Data((text + "}").utf8)
+        try broken.write(to: path)
+        for _ in 1...2 { makeConfigFileManager(settingsStore: store).start() }
+        XCTAssertEqual(try Data(contentsOf: path), broken)
+
+        try Data(text.utf8).write(to: path)
+        makeConfigFileManager(settingsStore: store).start()
+        XCTAssertEqual(store.verticalThreshold, 14)
     }
 
     @MainActor
