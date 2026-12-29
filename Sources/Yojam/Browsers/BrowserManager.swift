@@ -230,7 +230,15 @@ final class BrowserManager: ObservableObject {
 
     // MARK: - CRUD
 
+    /// An explicit add by the user. It is stamped, so that sync prefers it to
+    /// an older copy of the same browser.
     func addBrowser(_ entry: BrowserEntry) {
+        var added = entry
+        added.lastModifiedAt = Date()
+        append(added)
+    }
+
+    private func append(_ entry: BrowserEntry) {
         var e = entry; e.position = browsers.count
         browsers.append(e); save()
         refreshProfileSuggestions()
@@ -374,7 +382,6 @@ final class BrowserManager: ObservableObject {
         var cleaned = entry
         cleaned.profileId = nil
         cleaned.profileName = nil
-        cleaned.lastModifiedAt = Date()
         return cleaned
     }
 
@@ -454,7 +461,7 @@ final class BrowserManager: ObservableObject {
         )
         if KnownAppAllowlist.browsers.contains(bundleId),
            !settingsStore.removedBrowserBundleIds.contains(bundleId) {
-            addBrowser(entry)
+            append(entry)
         } else if !suggestedBrowsers.contains(where: {
             $0.bundleIdentifier == bundleId
         }) {

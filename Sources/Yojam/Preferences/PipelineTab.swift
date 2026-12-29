@@ -83,7 +83,7 @@ struct PipelineTab: View {
         .sheet(isPresented: $showingAddRewrite) {
             AddRewriteSheet(
                 onSave: { rule in
-                    rewriteRules.append(rule)
+                    rewriteRules = Self.rewriteRulesByAdding(rule, to: rewriteRules)
                     settingsStore.saveGlobalRewriteRules(rewriteRules)
                 },
                 onDismiss: { showingAddRewrite = false })
@@ -591,6 +591,15 @@ struct PipelineTab: View {
         settingsStore.saveGlobalRewriteRules(rewriteRules)
     }
 
+    /// Stamped so that sync knows the user added it now.
+    static func rewriteRulesByAdding(
+        _ rule: URLRewriteRule, to rules: [URLRewriteRule]
+    ) -> [URLRewriteRule] {
+        var added = rule
+        added.lastModifiedAt = Date()
+        return rules + [added]
+    }
+
     static func rewriteRulesByApplyingEdit(
         _ editedRule: URLRewriteRule,
         to rules: [URLRewriteRule],
@@ -697,21 +706,28 @@ struct PipelineRewriteDropDelegate: DropDelegate {
         return true
     }
 
-    func dropEntered(info: DropInfo) {
-        guard let draggedId, draggedId != currentId else { return }
+    /// The reordered list, or nil when nothing moves. A move changes no rule,
+    /// so it stamps none: a stamp would beat an edit made on another Mac.
+    static func moving(
+        _ draggedId: UUID, onto currentId: UUID, in rules: [URLRewriteRule]
+    ) -> [URLRewriteRule]? {
         guard let fromIndex = rules.firstIndex(where: { $0.id == draggedId }),
-              let toIndex = rules.firstIndex(where: { $0.id == currentId })
-        else { return }
-        guard fromIndex != toIndex else { return }
+              let toIndex = rules.firstIndex(where: { $0.id == currentId }),
+              fromIndex != toIndex
+        else { return nil }
+        var moved = rules
+        moved.move(
+            fromOffsets: IndexSet(integer: fromIndex),
+            toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
+        return moved
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedId,
+              let moved = Self.moving(draggedId, onto: currentId, in: rules) else { return }
 
         withAnimation(.easeInOut(duration: 0.15)) {
-            rules.move(
-                fromOffsets: IndexSet(integer: fromIndex),
-                toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
-            let now = Date()
-            for index in rules.indices {
-                rules[index].lastModifiedAt = now
-            }
+            rules = moved
             settingsStore.saveGlobalRewriteRules(rules)
         }
     }

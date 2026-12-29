@@ -376,4 +376,34 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(pushed.map(\.rule.name), ["cloud only"])
         XCTAssertEqual(cloud.values["sync_soundEffects"] as? Bool, true)
     }
+
+    @MainActor
+    func testOnlyUserChangesAreStamped() {
+        let store = makeSettingsStore()
+        store.saveEmailClients([])
+        store.savePhoneClients([])
+        store.saveBrowsers([BrowserEntry(
+            bundleIdentifier: "org.mozilla.firefox", displayName: "Firefox",
+            profileId: "default-release", profileName: "default-release")])
+        let manager = BrowserManager(settingsStore: store)
+        // The launch cleanup of a default profile is not a user change.
+        XCTAssertNil(manager.browsers[0].profileId)
+        XCTAssertNil(manager.browsers[0].lastModifiedAt)
+
+        // Neither is detection.
+        manager.handleAppInstalled(
+            bundleId: "com.apple.Safari", appURL: URL(fileURLWithPath: "/Applications/Safari.app"))
+        XCTAssertNil(manager.browsers[1].lastModifiedAt)
+
+        manager.addBrowser(BrowserEntry(bundleIdentifier: "com.example.added", displayName: "Added"))
+        XCTAssertNotNil(manager.browsers[2].lastModifiedAt)
+
+        var rewrites = PipelineTab.rewriteRulesByAdding(
+            URLRewriteRule(name: "one", matchPattern: "a", replacement: "b"), to: [])
+        XCTAssertNotNil(rewrites[0].lastModifiedAt)
+        rewrites.append(URLRewriteRule(name: "two", matchPattern: "c", replacement: "d"))
+        let moved = PipelineRewriteDropDelegate.moving(rewrites[1].id, onto: rewrites[0].id, in: rewrites)
+        XCTAssertEqual(moved?.map(\.name), ["two", "one"])
+        XCTAssertEqual(moved?.map(\.lastModifiedAt), [nil, rewrites[0].lastModifiedAt])
+    }
 }
