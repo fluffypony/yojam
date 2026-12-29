@@ -26,55 +26,94 @@ enum ServiceRequestURLExtractor {
 
     private static func urls(rtf: Data?, html: String?, text: String?) -> [URL] {
         if let rtf, let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil) {
-            return urls(in: attributed)
+            return urls(in: pieces(of: attributed))
         }
         if let html, let document = try? XMLDocument(xmlString: html, options: .documentTidyHTML) {
-            // Formatting can cut an address in the page into pieces. The plain
-            // text has it whole, and lacks only the addresses of hyperlinks.
-            let hasLinks = (try? document.nodes(forXPath: linkAddresses))?.isEmpty == false
-            return hasLinks || text == nil ? urls(in: document) : urls(in: text)
+            let pieces = pieces(of: document)
+            // The plain text has every address whole. It lacks only the
+            // addresses of hyperlinks.
+            let hasLinks = pieces.contains { if case .link = $0 { true } else { false } }
+            if hasLinks || text == nil { return urls(in: pieces) }
         }
         return urls(in: text)
     }
 
-    private static let linkAddresses = "//*[local-name()='a']/@href"
+    /// Detects links in selected text, including bare hosts such as `example.com`.
+    static func urls(in text: String?) -> [URL] {
+        urls(in: text.map { [.text($0)] } ?? [])
+    }
 
-    private static func urls(in attributed: NSAttributedString) -> [URL] {
-        var result: [URL] = []
+    /// A hyperlink, or the text up to the next hyperlink or block.
+    private enum Piece {
+        case link(URL)
+        case text(String)
+    }
+
+    private static func urls(in pieces: [Piece]) -> [URL] {
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        var found: [URL] = []
+        var words: [String] = []
+        for piece in pieces {
+            switch piece {
+            case .link(let url):
+                found.append(url)
+            case .text(let text):
+                let range = NSRange(text.startIndex..., in: text)
+                found += detector?.matches(in: text, range: range).compactMap(\.url) ?? []
+                words += text.split(whereSeparator: \.isWhitespace).map(String.init)
+            }
+        }
+        if !found.isEmpty { return found }
+        // Any word with a dot can be a host, but only if it is all of the selection.
+        guard words.count == 1, let host = words.first, host.contains("."), !host.contains("://"),
+              let url = URL(string: "https://" + host) else { return [] }
+        return [url]
+    }
+
+    private static func pieces(of attributed: NSAttributedString) -> [Piece] {
+        var result: [Piece] = []
         attributed.enumerateAttribute(.link, in: NSRange(location: 0, length: attributed.length)) {
             link, range, _ in
-            if let url = link as? URL {
-                result.append(url)
-            } else if let link = link as? String, let url = URL(string: link) {
-                result.append(url)
+            if let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) {
+                result.append(.link(url))
             } else {
-                result.append(contentsOf: urls(in: attributed.attributedSubstring(from: range).string))
+                result.append(.text(attributed.attributedSubstring(from: range).string))
             }
         }
         return result
     }
 
-    /// Reads the page's own links, then any address in the text around them.
     /// `NSAttributedString` would load the images of the page.
-    private static func urls(in document: XMLDocument) -> [URL] {
-        let textOutsideLinks = "//text()[not(ancestor::*[local-name()='a'][@href])]"
-        let nodes = (try? document.nodes(forXPath: "\(linkAddresses) | \(textOutsideLinks)")) ?? []
-        return nodes.flatMap { node in
-            guard node.kind == .attribute else { return urls(in: node.stringValue) }
-            return [node.stringValue.flatMap(URL.init(string:))].compactMap { $0 }
+    private static func pieces(of document: XMLDocument) -> [Piece] {
+        var result: [Piece] = []
+        var text = ""
+        func endText() {
+            if !text.isEmpty { result.append(.text(text)) }
+            text = ""
         }
+        func read(_ node: XMLNode) {
+            if node.kind == .text { text += node.stringValue ?? "" }
+            guard let element = node as? XMLElement, let name = element.localName else {
+                node.children?.forEach(read)
+                return
+            }
+            if ["head", "script", "style"].contains(name) { return }
+            // Formatting inside an address does not end it.
+            let endsText = !formatting.contains(name)
+            if endsText { endText() }
+            if name == "a", let address = element.attribute(forName: "href")?.stringValue {
+                if let url = URL(string: address) { result.append(.link(url)) }
+            } else {
+                element.children?.forEach(read)
+            }
+            if endsText { endText() }
+        }
+        read(document)
+        return result
     }
 
-    /// Detects links in selected text, including bare hosts such as `example.com`.
-    static func urls(in text: String?) -> [URL] {
-        guard let text else { return [] }
-        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        let range = NSRange(text.startIndex..., in: text)
-        let detected = detector?.matches(in: text, range: range).compactMap(\.url) ?? []
-        if !detected.isEmpty { return detected }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.contains("."), !trimmed.contains(" "), !trimmed.contains("://"),
-              let url = URL(string: "https://" + trimmed) else { return [] }
-        return [url]
-    }
+    private static let formatting: Set = [
+        "b", "big", "code", "em", "font", "i", "mark", "s", "small", "span", "strike", "strong",
+        "sub", "sup", "tt", "u", "wbr"
+    ]
 }

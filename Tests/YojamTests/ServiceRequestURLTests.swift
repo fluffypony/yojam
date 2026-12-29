@@ -115,11 +115,61 @@ final class ServiceRequestURLTests: XCTestCase {
         pasteboard.setString("<b>https://example.com</b>/report", forType: .html)
         XCTAssertEqual(
             ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString),
-            ["https://example.com"])
+            ["https://example.com/report"])
         pasteboard.setString("https://example.com/report", forType: .string)
         XCTAssertEqual(
             ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString),
             ["https://example.com/report"])
+    }
+
+    func testFormattingDoesNotCutAnAddressBesideAHyperlink() {
+        let pasteboard = makePasteboard()
+        pasteboard.setString(
+            "<p><b>https://first.example.com</b>/<span>re<i>port</i></span>, "
+                + "<a href=\"https://linked.example.com/\">other</a>"
+                + "<a href=\"https://next.example.com/\">next</a></p>"
+                + "<p>https://second.example.com/a</p><p>done</p>"
+                + "<table><tr><td>https://third.example.com/b</td><td>c</td></tr></table>"
+                + "<div>https://last.example.com/d<br>e</div>",
+            forType: .html)
+        pasteboard.setString("The plain text", forType: .string)
+        XCTAssertEqual(ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString), [
+            "https://first.example.com/report", "https://linked.example.com/",
+            "https://next.example.com/", "https://second.example.com/a",
+            "https://third.example.com/b", "https://last.example.com/d"
+        ])
+    }
+
+    func testAWordWithADotIsAnAddressOnlyWhenItIsAllOfTheSelection() throws {
+        let page = makePasteboard()
+        page.setString(
+            "<style>@import url('https://fonts.example.com/a.css');</style><ul>"
+                + "<li><a href=\"https://example.com/\">Release</a></li><li>1.4</li><li>etc.</li></ul>"
+                + "<p>https://example.com/<!-- -->report</p>",
+            forType: .html)
+        XCTAssertEqual(ServiceRequestURLExtractor.urls(from: page).map(\.absoluteString), [
+            "https://example.com/", "https://example.com/report"
+        ])
+
+        let richText = NSMutableAttributedString(string: "Release", attributes: [
+            .link: URL(string: "https://example.com/")!
+        ])
+        richText.append(NSAttributedString(string: " 1.4"))
+        XCTAssertEqual(
+            ServiceRequestURLExtractor.urls(from: try makePasteboard(richText: richText))
+                .map(\.absoluteString),
+            ["https://example.com/"])
+
+        XCTAssertTrue(ServiceRequestURLExtractor.urls(in: "1.4\netc.").isEmpty)
+        for host in [try makePasteboard(richText: NSAttributedString(string: "intranet.local")),
+                     makePasteboard()] {
+            if host.string(forType: .rtf) == nil {
+                host.setString("<b>intranet.local</b>", forType: .html)
+            }
+            XCTAssertEqual(ServiceRequestURLExtractor.urls(from: host).map(\.absoluteString), [
+                "https://intranet.local"
+            ])
+        }
     }
 
     func testOnlyASelectionWithoutLinkInformationIsBareText() {
