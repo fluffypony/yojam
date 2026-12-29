@@ -8,9 +8,15 @@ final class RecentlyOpenedLinksTests: XCTestCase {
     private let start = Date()
 
     override func setUpWithError() throws {
-        for program in ["Fork.app/Contents/MacOS/XUL", "Other.app/Contents/MacOS/Other"] {
+        for (app, program, bundleIdentifier) in [
+            ("Fork.app", "XUL", "org.example.fork"), ("Safari.app", "Safari", "com.apple.Safari"),
+            ("Wrapper.app", "Wrapper", "com.example.wrapper"),
+        ] {
+            let contents = folder.appendingPathComponent(app + "/Contents")
             try FileManager.default.createDirectory(
-                at: folder.appendingPathComponent(program), withIntermediateDirectories: true)
+                at: contents.appendingPathComponent("MacOS/" + program), withIntermediateDirectories: true)
+            try NSDictionary(dictionary: ["CFBundleIdentifier": bundleIdentifier])
+                .write(to: contents.appendingPathComponent("Info.plist"))
         }
     }
 
@@ -45,25 +51,25 @@ final class RecentlyOpenedLinksTests: XCTestCase {
         // The toolbar button sends the page on, for example out of the wrong browser.
         XCTAssertFalse(links.takeReturn(try request("https://example.com/?q=1", auto: nil), at: start))
         XCTAssertFalse(links.takeReturn(try request("https://example.com/other"), at: start))
-        XCTAssertTrue(links.takeReturn(back, at: start + 4))
-        // Later it is more likely a click.
-        add("https://example.com/?q=1", to: &links)
-        XCTAssertFalse(links.takeReturn(back, at: start + 6))
+        XCTAssertTrue(links.takeReturn(back, at: start))
     }
 
-    /// The user can open the same link in a second tab, and then it is no return.
-    func testALinkThatFirefoxHasSeenInAnotherTabIsAReturnOnlyIfYojamOpenedIt() throws {
-        var links = RecentlyOpenedLinks()
-        let maybeBack = try request("https://example.com/", auto: "returned")
-        for (app, seconds, isReturn) in [
-            ("Fork.app", 50.0, true), ("Fork.app", 61, false),
-            // A wrapper app or a script can start Firefox. Without the first answer,
-            // the link would go to and fro for ever.
-            ("Other.app", 4, true), ("start-firefox.sh", 4, true), ("Other.app", 6, false),
+    /// The user can open a link again. Another browser keeps it, but any other app or
+    /// script can pass it on to Firefox, and then it would go to and fro for ever.
+    func testOnlyAnAppThatCanPassALinkOnToFirefoxCausesAReturn() throws {
+        for (app, auto, seconds, isReturn) in [
+            ("Fork.app", "1", 4.0, true), ("Fork.app", "1", 5, false),
+            ("Fork.app", "returned", 59, true), ("Fork.app", "returned", 60, false),
+            ("Wrapper.app", "1", 4, true), ("Wrapper.app", "returned", 59, true),
+            ("start-firefox.sh", "1", 4, true), ("start-firefox.sh", "returned", 59, true),
+            ("Safari.app", "1", 1, false), ("Safari.app", "returned", 1, false),
         ] {
+            var links = RecentlyOpenedLinks()
+            let back = try request("https://example.com/", auto: auto)
             add("https://example.com/", to: &links, in: app)
-            XCTAssertEqual(links.takeReturn(maybeBack, at: start + seconds), isReturn, app)
-            XCTAssertFalse(links.takeReturn(maybeBack, at: start + seconds), app)
+            XCTAssertEqual(
+                links.takeReturn(back, at: start + seconds), isReturn, "\(app) \(auto) \(seconds)")
+            XCTAssertFalse(links.takeReturn(back, at: start + seconds))
         }
     }
 
