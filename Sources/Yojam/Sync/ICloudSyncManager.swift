@@ -363,6 +363,7 @@ final class ICloudSyncManager {
     private var lastPushedHash: Int = 0 // P6: Skip push when payload unchanged
     private var hasReceivedRemoteData = false // B-ICLOUD: Track if we've seen remote data
     private var hasMergedCloud = false
+    private var hasPushed = false
 
     // §4: Live references for updating in-memory state after remote changes
     weak var browserManager: BrowserManager?
@@ -454,6 +455,15 @@ final class ICloudSyncManager {
         // B-ICLOUD: Don't push until we've received at least one remote data set
         // (prevents wiping other devices on first launch)
         guard hasReceivedRemoteData else { return }
+
+        // The config file is imported after the first merge, and it can be older
+        // than the cloud. Merge the records again so the first push cannot
+        // erase what the file lacks. Later pushes must not merge first: that
+        // would undo every deletion the user makes.
+        if !hasPushed {
+            hasPushed = true
+            handleRemoteChange(includingPreferences: false)
+        }
 
         let encoder = JSONEncoder()
 
@@ -597,9 +607,11 @@ final class ICloudSyncManager {
         kvStore.synchronize()
     }
 
-    private func handleRemoteChange() {
+    /// `includingPreferences: false` merges only the record lists. Preferences
+    /// have no timestamps, so merging them again would revert local changes.
+    private func handleRemoteChange(includingPreferences: Bool = true) {
         guard settingsStore.iCloudSyncEnabled else { return }
-        lastPullTime = Date()
+        if includingPreferences { lastPullTime = Date() }
         hasMergedCloud = true
         isApplyingRemoteChange = true
         defer { isApplyingRemoteChange = false }
@@ -764,7 +776,8 @@ final class ICloudSyncManager {
                 YojamLogger.shared.log("iCloud pull rewrites failed: \(error.localizedDescription)")
             }
         }
-        if let list = kvStore.array(forKey: "sync_utmStripList") as? [String] {
+        if includingPreferences,
+           let list = kvStore.array(forKey: "sync_utmStripList") as? [String] {
             settingsStore.utmStripList = list
         }
 
@@ -862,6 +875,8 @@ final class ICloudSyncManager {
                 YojamLogger.shared.log("iCloud pull phone clients failed: \(error.localizedDescription)")
             }
         }
+
+        guard includingPreferences else { return }
 
         // Pull general preferences
         if let raw = kvStore.string(forKey: "sync_activationMode"),

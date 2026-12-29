@@ -326,4 +326,54 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         makeConfigFileManager(settingsStore: store).start()
         XCTAssertEqual(try Data(contentsOf: path), edited)
     }
+
+    /// A config file can be older than the cloud copy. Importing it at launch
+    /// must not let the first push erase what the file lacks.
+    @MainActor
+    func testFirstPushMergesCloudRecordsAgainAfterTheFileImport() async throws {
+        let cloud = MemoryCloudStore()
+        let rule = Rule(name: "cloud only", matchType: .domain, pattern: "a.example",
+                        targetBundleId: "com.example.browser", targetAppName: "Browser")
+        cloud.values["sync_browsers"] = try JSONEncoder().encode([ICloudBrowserSyncRecord]())
+        cloud.values["sync_rules"] = try JSONEncoder().encode([ICloudRuleSyncRecord(rule: rule)])
+        let store = makeSettingsStore()
+        store.iCloudSyncEnabled = true
+        let manager = ICloudSyncManager(settingsStore: store, kvStore: cloud)
+        defer { manager.stopSync() }
+        manager.startSync()
+        // The import of a stale file drops the rule and changes a preference.
+        store.saveRules([])
+        store.verticalThreshold = 12
+
+        try await Task.sleep(for: .seconds(3.6))
+
+        let pushed = try JSONDecoder().decode(
+            [ICloudRuleSyncRecord].self, from: XCTUnwrap(cloud.data(forKey: "sync_rules")))
+        XCTAssertEqual(pushed.map(\.rule.name), ["cloud only"])
+        // Preferences are not merged again, so the newer local value goes out.
+        XCTAssertEqual(cloud.values["sync_verticalThreshold"] as? Int, 12)
+    }
+
+    @MainActor
+    func testResetThenSyncDoesNotPushTheResetStateOverTheCloud() async throws {
+        let cloud = MemoryCloudStore()
+        let rule = Rule(name: "cloud only", matchType: .domain, pattern: "a.example",
+                        targetBundleId: "com.example.browser", targetAppName: "Browser")
+        cloud.values["sync_browsers"] = try JSONEncoder().encode([ICloudBrowserSyncRecord]())
+        cloud.values["sync_rules"] = try JSONEncoder().encode([ICloudRuleSyncRecord(rule: rule)])
+        cloud.values["sync_soundEffects"] = true
+        let store = makeSettingsStore()
+        store.resetToDefaults()
+        let manager = ICloudSyncManager(settingsStore: store, kvStore: cloud)
+        defer { manager.stopSync() }
+        store.iCloudSyncEnabled = true
+        manager.startSync()
+
+        try await Task.sleep(for: .seconds(3.6))
+
+        let pushed = try JSONDecoder().decode(
+            [ICloudRuleSyncRecord].self, from: XCTUnwrap(cloud.data(forKey: "sync_rules")))
+        XCTAssertEqual(pushed.map(\.rule.name), ["cloud only"])
+        XCTAssertEqual(cloud.values["sync_soundEffects"] as? Bool, true)
+    }
 }
