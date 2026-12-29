@@ -2,6 +2,23 @@ import XCTest
 @testable import Yojam
 
 final class ProfileLaunchHelperTests: XCTestCase {
+    func testPrivateWindowArgumentsCoverRelatedBrowsers() {
+        for (identifiers, flag) in [
+            (["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary",
+              "com.brave.Browser.beta", "net.imput.helium", "com.operasoftware.OperaGX"],
+             "--incognito"),
+            (["com.microsoft.edgemac", "com.microsoft.edgemac.Beta"], "--inprivate"),
+            (["org.mozilla.firefoxdeveloperedition", "app.zen-browser.zen"], "-private-window"),
+        ] {
+            for identifier in identifiers {
+                XCTAssertEqual(
+                    ProfileLaunchHelper.privateWindowArguments(browserBundleId: identifier),
+                    [flag], identifier)
+            }
+        }
+        XCTAssertFalse(ProfileLaunchHelper.supportsPrivateWindow(browserBundleId: "com.example.app"))
+    }
+
     func testFirefoxProfileArgumentsDoNotForceNewInstance() {
         let reader = FirefoxProfileReader(
             applicationSupportDirectory: URL(fileURLWithPath: "/tmp/yojam-empty-\(UUID().uuidString)"))

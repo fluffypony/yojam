@@ -97,13 +97,16 @@ enum ProfileLaunchHelper {
     ]
 
     static func privateWindowArguments(browserBundleId: String) -> [String] {
-        switch browserBundleId {
-        case "com.google.Chrome", "com.brave.Browser", "org.chromium.Chromium",
-             "com.operasoftware.Opera", "com.vivaldi.Vivaldi":
+        switch browserBundleId.lowercased() {
+        case "com.google.chrome", "com.google.chrome.beta", "com.google.chrome.canary",
+             "com.brave.browser", "com.brave.browser.beta", "com.brave.browser.dev",
+             "org.chromium.chromium", "net.imput.helium", "com.vivaldi.vivaldi",
+             "com.operasoftware.opera", "com.operasoftware.operagx":
             return ["--incognito"]
-        case "com.microsoft.edgemac":
+        case "com.microsoft.edgemac", "com.microsoft.edgemac.beta":
             return ["--inprivate"]
-        case "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly":
+        case "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+             "org.mozilla.nightly", "app.zen-browser.zen":
             return ["-private-window"]
         default:
             return []
