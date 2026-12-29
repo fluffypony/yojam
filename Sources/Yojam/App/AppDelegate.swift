@@ -690,11 +690,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         url: URL,
         request: IncomingLinkRequest
     ) -> String {
-        guard request.origin == .authenticationSession,
-              let id = request.metadata[AuthenticationSessionHandler.requestIDMetadataKey]
-        else { return url.absoluteString }
-
-        return "\(url.absoluteString)\u{0}authentication-session:\(id)"
+        // The same link with other options is another request.
+        let options = [
+            request.forcedBrowserBundleId.map { "browser:\($0)" },
+            request.metadata["container"].map { "container:\($0)" },
+            request.forcePrivateWindow ? "private" : nil,
+            request.origin == .authenticationSession
+                ? request.metadata[AuthenticationSessionHandler.requestIDMetadataKey]
+                    .map { "authentication-session:\($0)" }
+                : nil,
+        ]
+        return ([url.absoluteString] + options.compactMap { $0 }).joined(separator: "\u{0}")
     }
 
     private func authenticationSessionID(for request: IncomingLinkRequest) -> UUID? {

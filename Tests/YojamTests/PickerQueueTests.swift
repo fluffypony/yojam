@@ -34,6 +34,19 @@ final class PickerQueueTests: XCTestCase {
         XCTAssertEqual(queue.waiting.map(\.deduplicationKey), ["https://b.example"])
     }
 
+    func testTheSameLinkWithOtherOptionsIsAnotherRequest() throws {
+        func key(_ options: String) throws -> String {
+            let command = "yojam://route?url=https%3A%2F%2Fa.example&pick=1\(options)"
+            guard case .route(let link) = YojamCommand.parse(URL(string: command)!) else {
+                throw URLError(.badURL)
+            }
+            return AppDelegate.routingDeduplicationKey(url: link.url, request: link)
+        }
+        let options = ["", "&container=Work", "&container=Home", "&private=1", "&browser=com.apple.Safari"]
+        XCTAssertEqual(try Set(options.map(key)).count, options.count)
+        XCTAssertEqual(try key("&container=Work"), try key("&container=Work"))
+    }
+
     func testACancelledSignInLeavesTheQueue() {
         let queue = PickerQueue()
         let session = UUID()
