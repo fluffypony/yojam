@@ -23,9 +23,9 @@ enum ServiceRequestAlert {
         let needsAccess = browser != nil && !DisplayManager.isAXTrusted
         if needsAccess {
             alert.messageText = "\(browser?.localizedName ?? "The browser") did not send a web address"
-            alert.informativeText = "It sends only the text of a link. Yojam can read the address "
-                + "itself if you allow it under Privacy & Security > Accessibility.\n\n"
-                + "\u{201C}Open Link in Yojam\u{201D} from the Yojam extension does not need this access."
+            alert.informativeText = "It sends only a link\u{2019}s text. Yojam can look up the address "
+                + "if you allow it in Privacy & Security > Accessibility.\n\n"
+                + "\u{201C}Open Link in Yojam\u{201D} from the browser extension works without that."
             alert.addButton(withTitle: "Continue")
             alert.addButton(withTitle: "Cancel")
         } else {
