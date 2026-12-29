@@ -20,13 +20,24 @@ public enum BuiltInRules {
         UUID(uuidString: "550e8400-e29b-41d4-a716-44665544000e")!: "com.linear.Linear",
     ]
 
+    /// zoom.us and its subdomains, anchored so that lookalike hosts miss.
+    private static let zoomHost = #"^https?://([a-z0-9-]+\.)*zoom\.us(:[0-9]+)?"#
+
+    /// Patterns that built-ins shipped with and that matched too much. A saved
+    /// rule that still has one takes the current pattern; other edits stay.
+    /// Remove once no saved rules or sync clients predate the change.
+    private static let replacedPatterns: [UUID: String] = [
+        UUID(uuidString: "550e8400-e29b-41d4-a716-446655440001")!: "zoom.us/j/",
+        UUID(uuidString: "550e8400-e29b-41d4-a716-446655440002")!: "zoom.us/my/",
+    ]
+
     public static let all: [Rule] = [
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440001")!,
-             name: "Zoom Meetings", matchType: .urlContains, pattern: "zoom.us/j/",
+             name: "Zoom Meetings", matchType: .regex, pattern: zoomHost + "/[jw]/",
              targetBundleId: "us.zoom.xos", targetAppName: "Zoom",
              isBuiltIn: true, priority: 100),
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440002")!,
-             name: "Zoom Personal", matchType: .urlContains, pattern: "zoom.us/my/",
+             name: "Zoom Personal", matchType: .regex, pattern: zoomHost + "/my/",
              targetBundleId: "us.zoom.xos", targetAppName: "Zoom",
              isBuiltIn: true, priority: 101),
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440003")!,
@@ -141,7 +152,15 @@ public enum BuiltInRules {
                 merged.append(replacement)
                 continue
             }
-            merged.append(rule)
+            var current = rule
+            if rule.isBuiltIn,
+               rule.matchType == .urlContains,
+               rule.pattern == replacedPatterns[rule.id],
+               let replacement = canonical[rule.id] {
+                current.matchType = replacement.matchType
+                current.pattern = replacement.pattern
+            }
+            merged.append(current)
         }
         // Append brand-new built-in rules the user hasn't seen yet and hasn't deleted.
         merged += all.filter { !seenIds.contains($0.id) && !deletedIds.contains($0.id) }
