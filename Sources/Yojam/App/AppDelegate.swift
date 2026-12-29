@@ -1171,7 +1171,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // Combine profile + private window arguments
+        appLauncher.launch(
+            Self.launchPayload(
+                for: url,
+                profile: profile,
+                bundleId: bundleId,
+                privateWindow: privateWindow,
+                userDataDirectory: userDataDirectory),
+            appURL: appURL,
+            asNewInstance: openAsNewInstance)
+    }
+
+    /// Combines the profile and private window arguments with the link.
+    private static func launchPayload(
+        for url: URL,
+        profile: String?,
+        bundleId: String?,
+        privateWindow: Bool,
+        userDataDirectory: String?
+    ) -> LaunchPayload {
         var arguments: [String] = []
         if let bundleId {
             if let profile, !ProfileLaunchHelper.isOnlyProfile(
@@ -1191,10 +1209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 browserBundleId: bundleId))
         }
 
-        appLauncher.launch(
-            arguments.isEmpty ? .link(url) : .arguments(arguments + [url.absoluteString]),
-            appURL: appURL,
-            asNewInstance: openAsNewInstance)
+        return arguments.isEmpty ? .link(url) : .arguments(arguments + [url.absoluteString])
     }
 
     static func customLaunchArguments(

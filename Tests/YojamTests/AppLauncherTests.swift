@@ -86,6 +86,23 @@ final class AppLauncherTests: XCTestCase {
         ])
     }
 
+    /// The arguments that reach a profile depend on the instances that run then.
+    func testAWaitingLinkIsPreparedWhenItIsDelivered() async {
+        let system = FakeLaunchSystem()
+        let received = await deliveries(2, from: system) { launcher in
+            launcher.launch(.arguments(["--user-data-dir=/work", "https://a.example"]), appURL: browser)
+            launcher.launch(
+                system.state == .running
+                    ? .arguments(["--profile-directory=Default", "https://b.example"])
+                    : .link(URL(string: "https://b.example")!),
+                appURL: browser)
+        }
+        XCTAssertEqual(received, [
+            "start --user-data-dir=/work https://a.example",
+            "forward --profile-directory=Default https://b.example",
+        ])
+    }
+
     func testAnAppThatSomebodyElseIsStartingGetsTheLinkOnceItRuns() async {
         let system = FakeLaunchSystem()
         system.state = .starting

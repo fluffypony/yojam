@@ -27,10 +27,16 @@ final class AppLauncher {
         self.pollInterval = pollInterval
     }
 
-    func launch(_ payload: LaunchPayload, appURL: URL, asNewInstance: Bool = false) {
+    /// Evaluates `payload` at delivery, because the arguments that reach a
+    /// browser profile depend on the instances that run by then.
+    func launch(
+        _ payload: @autoclosure @escaping @MainActor () -> LaunchPayload,
+        appURL: URL,
+        asNewInstance: Bool = false
+    ) {
         // Every new instance is a start of its own, so nothing can get lost.
         guard !asNewInstance else {
-            Task { await system.start(payload, appURL: appURL, asNewInstance: true) }
+            Task { await system.start(payload(), appURL: appURL, asNewInstance: true) }
             return
         }
         let previous = launches[appURL]?.task
@@ -44,14 +50,16 @@ final class AppLauncher {
         launches[appURL] = (id, task)
     }
 
-    private func deliver(_ payload: LaunchPayload, appURL: URL) async {
+    private func deliver(
+        _ payload: @MainActor () -> LaunchPayload, appURL: URL
+    ) async {
         // The user or another app may have started it a moment ago.
         await waitWhileStarting(appURL)
         guard system.state(of: appURL) == .stopped else {
-            system.forward(payload, appURL: appURL)
+            system.forward(payload(), appURL: appURL)
             return
         }
-        await system.start(payload, appURL: appURL, asNewInstance: false)
+        await system.start(payload(), appURL: appURL, asNewInstance: false)
         await waitWhileStarting(appURL)
     }
 
