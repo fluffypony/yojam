@@ -15,13 +15,13 @@ final class ProfileLaunchHelperTests: XCTestCase {
         XCTAssertFalse(args.contains("-no-remote"))
     }
 
-    func testFirefoxProfilePathUsesProfileFlagAndNewInstance() {
+    func testFirefoxProfilePathUsesTheProfileFlag() {
         let profilePath = "/Users/test/Library/Application Support/Firefox/Profiles/abc123.Work"
         let args = ProfileLaunchHelper.launchArguments(
             forProfile: profilePath,
             browserBundleId: "org.mozilla.firefox")
 
-        XCTAssertEqual(args, ["--profile", profilePath, "--new-instance"])
+        XCTAssertEqual(args, ["--profile", profilePath])
         XCTAssertFalse(args.contains("-P"))
     }
 
@@ -58,7 +58,6 @@ final class ProfileLaunchHelperTests: XCTestCase {
             [
                 "--profile",
                 firefoxDirectory.appendingPathComponent("Profiles/abc123.Work").path,
-                "--new-instance",
             ])
     }
 
@@ -97,7 +96,6 @@ final class ProfileLaunchHelperTests: XCTestCase {
             [
                 "--profile",
                 firefoxDirectory.appendingPathComponent("Profiles/qwer.Work").path,
-                "--new-instance",
             ])
     }
 

@@ -16,17 +16,17 @@ enum ProfileLaunchHelper {
                 browserBundleId: browserBundleId)
                 + ["--profile-directory=\(profileId)"]
         case .firefox:
+            // Never add --new-instance: Firefox then refuses a profile that is
+            // already open instead of passing the link to it.
             if isFirefoxProfilePath(profileId) {
-                return ["--profile", expandedProfilePath(profileId), "--new-instance"]
+                return ["--profile", expandedProfilePath(profileId)]
             }
             if let profilePath = firefoxProfileReader.selectableProfilePath(
                 named: profileId,
                 appSupportPath: configuration.appSupportPath,
                 bundleId: browserBundleId) {
-                return ["--profile", profilePath, "--new-instance"]
+                return ["--profile", profilePath]
             }
-            // Firefox profile locks reject a forced new instance when the
-            // profile is already open. -P lets Firefox reuse that profile.
             return ["-P", profileId]
         }
     }
