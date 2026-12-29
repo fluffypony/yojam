@@ -311,6 +311,14 @@ test("a link after one that Yojam opened and that brought no page is routed", as
   ]), [[1, page], [2, other]]);
 });
 
+test("a stopped link does not lengthen the pause of the next page", async t => {
+  const [bookmark, clicked] = ["b", "c"].map(name => `https://example.org/${name}`);
+  assert.deepEqual(await play(t, [
+    [0, 1, "before", page], [0.15, 1, "error", page],
+    [2, 1, "before", bookmark], [2.25, 1, "committed", bookmark], [4.5, 1, "before", clicked],
+  ]), [[1, page], [1, clicked]]);
+});
+
 test("the hand-over to Yojam does not end the load of the page", async t => {
   assert.deepEqual(await play(t, [
     [0, 1, "before", page], [0.1, 1, "error", "yojam://route?url=x"], [5, 1, "before", page],

@@ -139,7 +139,7 @@ async function routeNavigation({ frameId, tabId, url }) {
   await ready;
   if (!alwaysRoute) return;
   const now = Date.now();
-  let link = loading[tabId]?.link;
+  let link = loading[tabId]?.expires > now ? loading[tabId].link : undefined;
   let route = false;
   if (!(isGecko && isReportedAgain(tabId, url))) {
     if (takeHandoff(tabId, url)) {
