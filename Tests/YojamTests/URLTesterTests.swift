@@ -98,7 +98,8 @@ final class RoutingConfigurationBuilderTests: IsolatedSettingsTestCase {
         let rules = RuleEngine(settingsStore: store)
         rules.rules = [
             Rule(name: "keep", matchType: .all, pattern: "",
-                 targetBundleId: "installed", targetAppName: "A"),
+                 targetBundleId: "installed", targetAppName: "A",
+                 targetBrowserEntryId: UUID()),
             Rule(name: "drop", matchType: .all, pattern: "",
                  targetBundleId: "missing", targetAppName: "C"),
         ]
@@ -112,6 +113,8 @@ final class RoutingConfigurationBuilderTests: IsolatedSettingsTestCase {
 
         XCTAssertEqual(configuration.browsers.map(\.displayName), ["A"])
         XCTAssertEqual(configuration.rules.map(\.name), ["keep"])
+        XCTAssertEqual(
+            configuration.rules.map(\.targetBrowserEntryId), [browsers.browsers[0].id])
         XCTAssertTrue(configuration.shortlinkResolutionEnabled)
         XCTAssertEqual(configuration.shortlinkResolutionHosts, store.shortlinkResolutionHosts)
     }

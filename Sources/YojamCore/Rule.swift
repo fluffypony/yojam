@@ -234,3 +234,24 @@ public enum MatchType: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+extension Rule {
+    /// Points a rule whose browser entry no longer exists at the entry that
+    /// replaced it. Re-detect, for one, makes new entries with new IDs. A rule
+    /// for a profile that cannot be found keeps its target, so that routing
+    /// asks instead of opening another profile.
+    public func retargeted(among browsers: [BrowserEntry]) -> Rule {
+        guard let entryId = targetBrowserEntryId,
+              !browsers.contains(where: { $0.id == entryId }) else { return self }
+        let sameApp = browsers.filter { $0.bundleIdentifier == targetBundleId }
+        var rule = self
+        if let sameName = sameApp.first(where: { $0.fullDisplayName == targetAppName }) {
+            rule.targetBrowserEntryId = sameName.id
+        } else if !targetAppName.contains(BrowserEntry.profileSeparator),
+                  sameApp.allSatisfy({ $0.profileId == nil }) {
+            // The app itself was the target. Without an entry it opens as is.
+            rule.targetBrowserEntryId = sameApp.first?.id
+        }
+        return rule
+    }
+}

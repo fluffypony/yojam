@@ -1258,7 +1258,7 @@ struct AddRuleSheet: View {
     }
 
     private func loadEditing() {
-        guard let rule = editing else {
+        guard let rule = editing?.retargeted(among: browserManager.browsers) else {
             targetSelection = ""
             priority = ruleEngine.priorityForNewRule
             return

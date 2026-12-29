@@ -63,8 +63,12 @@ public struct BrowserEntry: Codable, Identifiable, Hashable, Sendable {
         self.openAsNewInstance = openAsNewInstance
     }
 
+    static let profileSeparator = " — "
+
     public var fullDisplayName: String {
-        if let profileName { return "\(displayName) — \(Self.displayName(forProfileName: profileName))" }
+        if let profileName {
+            return displayName + Self.profileSeparator + Self.displayName(forProfileName: profileName)
+        }
         return displayName
     }
 

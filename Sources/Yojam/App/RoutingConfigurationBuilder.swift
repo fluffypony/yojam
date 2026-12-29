@@ -38,9 +38,9 @@ final class RoutingConfigurationBuilder {
             entry.enabled && self.isInstalled(entry.bundleIdentifier)
         }
         // RoutingService has no NSWorkspace, so drop missing targets here.
-        let rules = RuleOrdering.enabled(ruleEngine.rules).filter {
-            isInstalled($0.targetBundleId)
-        }
+        let rules = RuleOrdering.enabled(ruleEngine.rules)
+            .filter { isInstalled($0.targetBundleId) }
+            .map { $0.retargeted(among: browserManager.browsers) }
         let globalRules = settingsStore.loadGlobalRewriteRules().filter {
             $0.enabled && $0.scope == .global
         }

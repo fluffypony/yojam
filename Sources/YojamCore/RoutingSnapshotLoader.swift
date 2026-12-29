@@ -78,7 +78,9 @@ public enum RoutingSnapshotLoader {
         let lastUsedPhoneIdStr = defaults.string(forKey: SharedRoutingStore.Keys.lastUsedPhoneId)
 
         let filterEntry: (BrowserEntry) -> Bool = { $0.enabled && $0.isInstalled }
-        let filteredRules = RuleOrdering.enabled(rules).filter { isInstalled($0.targetBundleId) }
+        let filteredRules = RuleOrdering.enabled(rules)
+            .filter { isInstalled($0.targetBundleId) }
+            .map { $0.retargeted(among: browsers) }
 
         return RoutingConfiguration(
             browsers: browsers.filter(filterEntry),
@@ -108,6 +110,7 @@ public enum RoutingSnapshotLoader {
         if target.hasPrefix("/") {
             return FileManager.default.isExecutableFile(atPath: target)
         }
-        return LSCopyApplicationURLsForBundleIdentifier(target as CFString, nil) != nil
+        return LSCopyApplicationURLsForBundleIdentifier(target as CFString, nil)?
+            .takeRetainedValue() != nil
     }
 }

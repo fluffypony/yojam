@@ -41,6 +41,23 @@ final class RoutingSnapshotLoaderTests: IsolatedRoutingTestCase {
         XCTAssertFalse(config.rules.contains { $0.id == deleted })
     }
 
+    func testRulesFollowBrowserEntriesThatWereReplaced() throws {
+        let store = makeSharedStore()
+        let entry = BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome")
+        let rule = Rule(
+            name: "Work", matchType: .domain, pattern: "corp.example",
+            targetBundleId: "com.google.Chrome", targetAppName: "Chrome",
+            targetBrowserEntryId: UUID())
+        store.defaults.set(
+            try JSONEncoder().encode([entry]), forKey: SharedRoutingStore.Keys.browsers)
+        store.defaults.set(
+            try JSONEncoder().encode([rule]), forKey: SharedRoutingStore.Keys.rules)
+
+        let loaded = try XCTUnwrap(load(store)?.rules.first { $0.id == rule.id })
+
+        XCTAssertEqual(loaded.targetBrowserEntryId, entry.id)
+    }
+
     func testDefaultInstallCheckFindsSystemApps() {
         XCTAssertTrue(RoutingSnapshotLoader.isInstalled("com.apple.Safari"))
         XCTAssertFalse(RoutingSnapshotLoader.isInstalled("org.yojam.tests.no-such-app"))
