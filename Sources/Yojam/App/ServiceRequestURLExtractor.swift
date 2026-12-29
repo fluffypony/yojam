@@ -1,23 +1,40 @@
 import AppKit
 
 /// Reads the link destination when a browser supplies its title as plain text
-/// and its hyperlink as RTF through the Services menu.
+/// and its hyperlink as RTF or HTML through the Services menu.
 enum ServiceRequestURLExtractor {
     static func urls(from pasteboard: NSPasteboard) -> [URL] {
         let objects = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]) ?? []
         if !objects.isEmpty { return objects }
 
         if let items = pasteboard.pasteboardItems, !items.isEmpty {
-            return items.flatMap { urls(rtf: $0.data(forType: .rtf), text: $0.string(forType: .string)) }
+            return items.flatMap {
+                urls(rtf: $0.data(forType: .rtf), html: $0.string(forType: .html),
+                     text: $0.string(forType: .string))
+            }
         }
-        return urls(rtf: pasteboard.data(forType: .rtf), text: pasteboard.string(forType: .string))
+        return urls(rtf: pasteboard.data(forType: .rtf), html: pasteboard.string(forType: .html),
+                    text: pasteboard.string(forType: .string))
     }
 
-    private static func urls(rtf: Data?, text: String?) -> [URL] {
-        guard let rtf, let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil) else {
-            return urls(in: text)
-        }
+    /// The selected text, if the app sent it without anything that can hold
+    /// the address of a link.
+    static func bareText(from pasteboard: NSPasteboard) -> String? {
+        guard pasteboard.availableType(from: [.URL, .rtf, .html]) == nil else { return nil }
+        return pasteboard.string(forType: .string)
+    }
 
+    private static func urls(rtf: Data?, html: String?, text: String?) -> [URL] {
+        if let rtf, let attributed = NSAttributedString(rtf: rtf, documentAttributes: nil) {
+            return urls(in: attributed)
+        }
+        if let html, let document = try? XMLDocument(xmlString: html, options: .documentTidyHTML) {
+            return urls(in: document)
+        }
+        return urls(in: text)
+    }
+
+    private static func urls(in attributed: NSAttributedString) -> [URL] {
         var result: [URL] = []
         attributed.enumerateAttribute(.link, in: NSRange(location: 0, length: attributed.length)) {
             link, range, _ in
@@ -30,6 +47,18 @@ enum ServiceRequestURLExtractor {
             }
         }
         return result
+    }
+
+    /// Reads the page's own links, then any address in the text around them.
+    /// `NSAttributedString` would load the images of the page.
+    private static func urls(in document: XMLDocument) -> [URL] {
+        let links = "//*[local-name()='a']/@href"
+        let textOutsideLinks = "//text()[not(ancestor::*[local-name()='a'][@href])]"
+        let nodes = (try? document.nodes(forXPath: "\(links) | \(textOutsideLinks)")) ?? []
+        return nodes.flatMap { node in
+            guard node.kind == .attribute else { return urls(in: node.stringValue) }
+            return [node.stringValue.flatMap(URL.init(string:))].compactMap { $0 }
+        }
     }
 
     /// Detects links in selected text, including bare hosts such as `example.com`.

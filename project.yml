@@ -137,6 +137,7 @@ targets:
             NSSendTypes:
               - public.url
               - public.rtf
+              - public.html
               - public.utf8-plain-text
               - NSStringPboardType
               - public.plain-text

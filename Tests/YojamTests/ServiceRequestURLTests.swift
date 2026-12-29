@@ -97,6 +97,31 @@ final class ServiceRequestURLTests: XCTestCase {
         ])
     }
 
+    func testHTMLSelectionIncludesHyperlinksAndPlainURLsInOrder() {
+        let pasteboard = makePasteboard()
+        pasteboard.setString(
+            "See https://first.example.com and <A title=x HREF=\"https://linked.example.com/?a=1&amp;b=2\">"
+                + "<b>https://label.example.com</b></A>, <a name=here>then</a> https://last.example.com"
+                + "<img src=\"https://image.example.com/x.png\">",
+            forType: .html)
+        pasteboard.setString("See the page", forType: .string)
+        XCTAssertEqual(ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString), [
+            "https://first.example.com", "https://linked.example.com/?a=1&b=2", "https://last.example.com"
+        ])
+    }
+
+    func testOnlyASelectionWithoutLinkInformationIsBareText() {
+        let bare = makePasteboard()
+        bare.setString("Read the report", forType: .string)
+        XCTAssertEqual(ServiceRequestURLExtractor.bareText(from: bare), "Read the report")
+
+        let linked = makePasteboard()
+        linked.setString("<a href=\"https://example.com\">Read</a>", forType: .html)
+        linked.setString("Read", forType: .string)
+        XCTAssertNil(ServiceRequestURLExtractor.bareText(from: linked))
+        XCTAssertNil(ServiceRequestURLExtractor.bareText(from: makePasteboard()))
+    }
+
     func testEveryPasteboardItemIsRead() {
         let pasteboard = makePasteboard()
         let items = ["https://first.example.com", "https://second.example.com"].map { text in

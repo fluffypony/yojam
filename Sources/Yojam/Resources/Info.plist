@@ -124,6 +124,7 @@
 			<array>
 				<string>public.url</string>
 				<string>public.rtf</string>
+				<string>public.html</string>
 				<string>public.utf8-plain-text</string>
 				<string>NSStringPboardType</string>
 				<string>public.plain-text</string>
@@ -136,11 +137,11 @@
 	</array>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
-	<key>SUScheduledCheckInterval</key>
-	<integer>3600</integer>
 	<key>SUFeedURL</key>
 	<string>https://yoj.am/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>ewMIKU3we8bcoyPz/88uD1n1fpThNNnDJIfXk/eHLGA=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>

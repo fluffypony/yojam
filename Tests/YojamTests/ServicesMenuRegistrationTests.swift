@@ -104,6 +104,7 @@ final class ServicesMenuRegistrationTests: XCTestCase {
         let service = try XCTUnwrap(services.first { $0["NSMessage"] as? String == "openURLViaService" })
         let sendTypes = try XCTUnwrap(service["NSSendTypes"] as? [String])
         XCTAssertTrue(sendTypes.contains("public.rtf"))
+        XCTAssertTrue(sendTypes.contains("public.html"))
         XCTAssertTrue(sendTypes.contains("public.url"))
         XCTAssertTrue(sendTypes.contains("public.utf8-plain-text"))
     }
