@@ -7,6 +7,7 @@ struct AdvancedTab: View {
     @ObservedObject var browserManager: BrowserManager
     @ObservedObject var ruleEngine: RuleEngine
     let routingSuggestionEngine: RoutingSuggestionEngine
+    let recentURLsManager: RecentURLsManager
     @Binding var scrollToSection: String?
 
     @State private var showingResetAlert = false
@@ -532,6 +533,7 @@ struct AdvancedTab: View {
     private func resetAll() {
         settingsStore.resetToDefaults()
         routingSuggestionEngine.clearAll()
+        recentURLsManager.clear()
         redetectBrowsers()
         ruleEngine.reloadRules()
     }

@@ -41,6 +41,7 @@ struct YojamApp: App {
                 ruleEngine: appDelegate.ruleEngine,
                 routingSuggestionEngine: appDelegate.routingSuggestionEngine,
                 routingConfigurationBuilder: appDelegate.routingConfigurationBuilder,
+                recentURLsManager: appDelegate.recentURLsManager,
                 updateCenter: appDelegate.updateCenter
             )
         }

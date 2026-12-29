@@ -185,6 +185,7 @@ struct PreferencesView: View {
     @ObservedObject var ruleEngine: RuleEngine
     let routingSuggestionEngine: RoutingSuggestionEngine
     let routingConfigurationBuilder: RoutingConfigurationBuilder
+    let recentURLsManager: RecentURLsManager
     @ObservedObject var updateCenter: UpdateCenter
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -482,6 +483,7 @@ struct PreferencesView: View {
                 browserManager: browserManager,
                 ruleEngine: ruleEngine,
                 routingSuggestionEngine: routingSuggestionEngine,
+                recentURLsManager: recentURLsManager,
                 scrollToSection: $scrollToSection)
         case .about:
             AboutTab(updateCenter: updateCenter, scrollToSection: $scrollToSection)
