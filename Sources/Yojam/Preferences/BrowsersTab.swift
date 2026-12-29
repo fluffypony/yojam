@@ -447,17 +447,14 @@ struct BrowsersTab: View {
                                     browserManager.emailClients.first(where: { $0.id == client.id })?.enabled ?? client.enabled
                                 },
                                 set: { newValue in
-                                    guard let idx = browserManager.emailClients.firstIndex(where: { $0.id == client.id }) else { return }
-                                    browserManager.emailClients[idx].enabled = newValue
-                                    settingsStore.saveEmailClients(browserManager.emailClients)
+                                    browserManager.setEmailClientEnabled(client.id, newValue)
                                 }
                             ))
                         }
                         .onDrop(of: [.text], delegate: EmailDropDelegate(
                             currentId: client.id,
                             draggedId: $draggedEmailId,
-                            browserManager: browserManager,
-                            settingsStore: settingsStore
+                            browserManager: browserManager
                         ))
                     }
                 }
@@ -513,17 +510,14 @@ struct BrowsersTab: View {
                                     browserManager.phoneClients.first(where: { $0.id == client.id })?.enabled ?? client.enabled
                                 },
                                 set: { newValue in
-                                    guard let idx = browserManager.phoneClients.firstIndex(where: { $0.id == client.id }) else { return }
-                                    browserManager.phoneClients[idx].enabled = newValue
-                                    settingsStore.savePhoneClients(browserManager.phoneClients)
+                                    browserManager.setPhoneClientEnabled(client.id, newValue)
                                 }
                             ))
                         }
                         .onDrop(of: [.text], delegate: PhoneDropDelegate(
                             currentId: client.id,
                             draggedId: $draggedPhoneId,
-                            browserManager: browserManager,
-                            settingsStore: settingsStore
+                            browserManager: browserManager
                         ))
                     }
                 }
@@ -705,7 +699,6 @@ struct EmailDropDelegate: DropDelegate {
     let currentId: UUID
     @Binding var draggedId: UUID?
     let browserManager: BrowserManager
-    let settingsStore: SettingsStore
 
     func performDrop(info: DropInfo) -> Bool {
         draggedId = nil
@@ -719,10 +712,9 @@ struct EmailDropDelegate: DropDelegate {
         else { return }
         if fromIndex != toIndex {
             withAnimation(.easeInOut(duration: 0.15)) {
-                browserManager.emailClients.move(
-                    fromOffsets: IndexSet(integer: fromIndex),
-                    toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
-                settingsStore.saveEmailClients(browserManager.emailClients)
+                browserManager.moveEmailClient(
+                    from: IndexSet(integer: fromIndex),
+                    to: toIndex > fromIndex ? toIndex + 1 : toIndex)
             }
         }
     }
@@ -740,7 +732,6 @@ struct PhoneDropDelegate: DropDelegate {
     let currentId: UUID
     @Binding var draggedId: UUID?
     let browserManager: BrowserManager
-    let settingsStore: SettingsStore
 
     func performDrop(info: DropInfo) -> Bool {
         draggedId = nil
@@ -754,10 +745,9 @@ struct PhoneDropDelegate: DropDelegate {
         else { return }
         if fromIndex != toIndex {
             withAnimation(.easeInOut(duration: 0.15)) {
-                browserManager.phoneClients.move(
-                    fromOffsets: IndexSet(integer: fromIndex),
-                    toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex)
-                settingsStore.savePhoneClients(browserManager.phoneClients)
+                browserManager.movePhoneClient(
+                    from: IndexSet(integer: fromIndex),
+                    to: toIndex > fromIndex ? toIndex + 1 : toIndex)
             }
         }
     }

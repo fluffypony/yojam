@@ -102,8 +102,10 @@ enum SyncConflictResolver {
         local: BrowserEntry,
         preferRemoteOnEqualTimestamp: Bool = false
     ) -> BrowserEntry {
-        let remoteDate = remote.lastModifiedAt ?? remote.lastSeenAt ?? .distantPast
-        let localDate = local.lastModifiedAt ?? local.lastSeenAt ?? .distantPast
+        // Only a user change counts. `lastSeenAt` differs on every Mac and would
+        // let a peer's older state win.
+        let remoteDate = remote.lastModifiedAt ?? .distantPast
+        let localDate = local.lastModifiedAt ?? .distantPast
         guard remoteDate > localDate
                 || (preferRemoteOnEqualTimestamp
                     && remote.lastModifiedAt == local.lastModifiedAt) else {

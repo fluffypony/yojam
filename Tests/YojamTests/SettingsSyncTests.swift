@@ -164,4 +164,56 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(rule?.pattern, "^https://(a")
         XCTAssertEqual(rule?.enabled, false)
     }
+
+    @MainActor
+    func testReorderAndToggleSurviveAMergeWithTheOlderCopy() {
+        let store = makeSettingsStore()
+        let seen = Date()
+        func entry(_ name: String, _ position: Int) -> BrowserEntry {
+            BrowserEntry(bundleIdentifier: "com.example.\(name)", displayName: name,
+                         position: position, lastSeenAt: seen)
+        }
+        store.saveBrowsers([entry("a", 0), entry("b", 1)])
+        store.saveEmailClients([entry("mail", 0), entry("outlook", 1)])
+        store.savePhoneClients([entry("facetime", 0), entry("teams", 1)])
+        let manager = BrowserManager(settingsStore: store)
+        // The peer holds the old state and has seen the apps more recently.
+        func peer(_ entries: [BrowserEntry]) -> [BrowserEntry] {
+            entries.map { var e = $0; e.lastSeenAt = seen.addingTimeInterval(60); return e }
+        }
+        let oldBrowsers = peer(manager.browsers)
+        let oldEmail = peer(manager.emailClients)
+        let oldPhone = peer(manager.phoneClients)
+
+        manager.moveBrowser(from: IndexSet(integer: 1), to: 0)
+        manager.moveEmailClient(from: IndexSet(integer: 1), to: 0)
+        manager.setPhoneClientEnabled(oldPhone[0].id, false)
+        manager.movePhoneClient(from: IndexSet(integer: 1), to: 0)
+
+        func merged(_ key: [BrowserEntry], _ remote: [BrowserEntry]) -> [BrowserEntry] {
+            SyncConflictResolver.mergeBrowserLists(local: key, remote: remote)
+        }
+        XCTAssertEqual(merged(store.loadBrowsers(), oldBrowsers).map(\.displayName), ["b", "a"])
+        XCTAssertEqual(merged(store.loadEmailClients(), oldEmail).map(\.displayName), ["outlook", "mail"])
+        let phone = merged(store.loadPhoneClients(), oldPhone)
+        XCTAssertEqual(phone.map(\.displayName), ["teams", "facetime"])
+        XCTAssertEqual(phone.map(\.enabled), [true, false])
+        // The peer takes the new order and state.
+        XCTAssertEqual(merged(oldPhone, store.loadPhoneClients()).map(\.enabled), [true, false])
+    }
+
+    /// Releases up to 1.3.1 saved email and phone drags without new positions.
+    @MainActor
+    func testStoredEmailOrderBecomesThePositionOrder() {
+        let store = makeSettingsStore()
+        store.saveEmailClients([
+            BrowserEntry(bundleIdentifier: "com.example.outlook", displayName: "outlook", position: 1),
+            BrowserEntry(bundleIdentifier: "com.example.mail", displayName: "mail", position: 0)
+        ])
+
+        let manager = BrowserManager(settingsStore: store)
+
+        XCTAssertEqual(manager.emailClients.map(\.displayName), ["outlook", "mail"])
+        XCTAssertEqual(store.loadEmailClients().map(\.position), [0, 1])
+    }
 }

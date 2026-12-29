@@ -21,7 +21,72 @@ final class BrowserManager: ObservableObject {
         if settingsStore.sharedStore.defaults.data(forKey: "emailClients") == nil { addDefaultEmailClients() }
         if settingsStore.sharedStore.defaults.data(forKey: "phoneClients") == nil { addDefaultPhoneClients() }
         deduplicateProfileEntries()
+        repairClientPositions()
         refreshProfileSuggestions()
+    }
+
+    /// Releases up to 1.3.1 reordered email and phone clients without updating
+    /// `position`, which sync sorts by. The stored order is the one the user saw.
+    private func repairClientPositions() {
+        let email = Self.positioned(emailClients)
+        if email != emailClients { emailClients = email; saveEmailClients() }
+        let phone = Self.positioned(phoneClients)
+        if phone != phoneClients { phoneClients = phone; savePhoneClients() }
+    }
+
+    private static func positioned(_ entries: [BrowserEntry]) -> [BrowserEntry] {
+        entries.enumerated().map { index, entry in
+            var copy = entry
+            copy.position = index
+            return copy
+        }
+    }
+
+    /// Moves entries and stamps every one whose position changed, so that sync
+    /// prefers the new order over an older copy.
+    private static func moved(
+        _ entries: [BrowserEntry], from source: IndexSet, to destination: Int
+    ) -> [BrowserEntry] {
+        var result = entries
+        result.move(fromOffsets: source, toOffset: destination)
+        let now = Date()
+        for index in result.indices where result[index].position != index {
+            result[index].position = index
+            result[index].lastModifiedAt = now
+        }
+        return result
+    }
+
+    private static func settingEnabled(
+        _ entries: [BrowserEntry], _ id: UUID, _ enabled: Bool
+    ) -> [BrowserEntry] {
+        entries.map { entry in
+            guard entry.id == id else { return entry }
+            var copy = entry
+            copy.enabled = enabled
+            copy.lastModifiedAt = Date()
+            return copy
+        }
+    }
+
+    func moveEmailClient(from source: IndexSet, to destination: Int) {
+        emailClients = Self.moved(emailClients, from: source, to: destination)
+        saveEmailClients()
+    }
+
+    func movePhoneClient(from source: IndexSet, to destination: Int) {
+        phoneClients = Self.moved(phoneClients, from: source, to: destination)
+        savePhoneClients()
+    }
+
+    func setEmailClientEnabled(_ id: UUID, _ enabled: Bool) {
+        emailClients = Self.settingEnabled(emailClients, id, enabled)
+        saveEmailClients()
+    }
+
+    func setPhoneClientEnabled(_ id: UUID, _ enabled: Bool) {
+        phoneClients = Self.settingEnabled(phoneClients, id, enabled)
+        savePhoneClients()
     }
 
     /// Remove duplicate profile entries and profile entries with empty names
@@ -189,8 +254,8 @@ final class BrowserManager: ObservableObject {
     }
 
     func moveBrowser(from source: IndexSet, to destination: Int) {
-        browsers.move(fromOffsets: source, toOffset: destination)
-        reindex(); save()
+        browsers = Self.moved(browsers, from: source, to: destination)
+        save()
     }
 
     func toggleBrowser(_ id: UUID) {
