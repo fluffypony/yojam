@@ -78,11 +78,8 @@ enum SyncConflictResolver {
                 merged[rule.id] = rule
             }
         }
-        let ordered = merged.values.sorted {
-            if $0.priority != $1.priority { return $0.priority < $1.priority }
-            return $0.id.uuidString < $1.id.uuidString
-        }
-        return RuleOrdering.sorted(ordered)
+        // The order of the list decides between rules of equal priority.
+        return (local + remote).compactMap { merged.removeValue(forKey: $0.id) }
     }
 
     static func remapRuleBrowserTargets(_ rules: [Rule], aliases: [UUID: UUID]) -> [Rule] {

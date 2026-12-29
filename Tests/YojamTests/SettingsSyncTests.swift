@@ -349,6 +349,67 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(try Data(contentsOf: copy), older)
     }
 
+    /// Releases up to 1.3.1 kept the order of email clients and of rules with
+    /// equal priority only in the order of the list.
+    @MainActor
+    func testAnUpdateWithAConfigFileAndICloudKeepsTheOrder() async throws {
+        let store = makeSettingsStore()
+        store.iCloudSyncEnabled = true
+        func client(_ name: String, _ position: Int, seen: TimeInterval) -> BrowserEntry {
+            BrowserEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000\(position)")!,
+                         bundleIdentifier: "com.example.\(name)", displayName: name,
+                         position: position, lastSeenAt: Date(timeIntervalSince1970: seen))
+        }
+        func rule(_ name: String, priority: Int = 50) -> Rule {
+            Rule(id: UUID(uuidString: "\(name)0000000-0000-0000-0000-000000000000")!, name: name,
+                 matchType: .domain, pattern: "a.example", targetBundleId: "com.example.\(name)",
+                 targetAppName: name, priority: priority)
+        }
+        let zoom = BuiltInRules.all[0]
+        let rules = [rule("F"), rule("1"), rule("2", priority: zoom.priority), zoom]
+        store.saveBrowsers([])
+        store.savePhoneClients([])
+        store.saveEmailClients([client("outlook", 1, seen: 100), client("mail", 0, seen: 100)])
+        store.saveRules(rules)
+        try FileManager.default.createDirectory(at: configDirectory, withIntermediateDirectories: true)
+        let path = configDirectory.appendingPathComponent("custom.json")
+        try store.exportConfigMirrorJSON().write(to: path)
+        store.configFilePath = path.path
+        // Another Mac on 1.3.1 pushed the same order and has seen the apps later.
+        let cloud = MemoryCloudStore()
+        cloud.values["sync_browsers"] = try JSONEncoder().encode([ICloudBrowserSyncRecord]())
+        cloud.values["sync_emailClients"] = try JSONEncoder().encode(
+            [client("outlook", 1, seen: 200), client("mail", 0, seen: 200)]
+                .map(ICloudBrowserSyncRecord.init(browser:)))
+        cloud.values["sync_rules"] = try JSONEncoder().encode(
+            rules.filter { !$0.isBuiltIn }.map(ICloudRuleSyncRecord.init(rule:)))
+
+        let browsers = BrowserManager(settingsStore: store)
+        let engine = RuleEngine(settingsStore: store)
+        let sync = ICloudSyncManager(settingsStore: store, kvStore: cloud)
+        defer { sync.stopSync() }
+        sync.browserManager = browsers
+        sync.ruleEngine = engine
+        sync.startSync()
+        makeConfigFileManager(settingsStore: store, onImport: {
+            browsers.emailClients = store.loadEmailClients()
+            engine.reloadRules()
+        }).start()
+        try await Task.sleep(for: .seconds(3.6))
+
+        let file = try JSONDecoder().decode(SettingsExport.self, from: Data(contentsOf: path))
+        let pushed = try JSONDecoder().decode(
+            [ICloudBrowserSyncRecord].self, from: XCTUnwrap(cloud.data(forKey: "sync_emailClients")))
+        for clients in [browsers.emailClients, file.emailClients, pushed.map(\.browser)] {
+            XCTAssertEqual(clients.map(\.displayName), ["outlook", "mail"])
+            XCTAssertEqual(clients.map(\.position), [0, 1])
+        }
+        for list in [engine.rules, file.rules] {
+            XCTAssertEqual(
+                RuleOrdering.sorted(list).prefix(4).map(\.name), ["F", "1", "2", zoom.name])
+        }
+    }
+
     /// A config file can be older than the cloud copy. Importing it at launch
     /// must not let the first push erase what the file lacks.
     @MainActor

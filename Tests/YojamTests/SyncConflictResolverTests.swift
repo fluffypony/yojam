@@ -29,6 +29,19 @@ final class SyncConflictResolverTests: XCTestCase {
         XCTAssertEqual(merged[0].displayName, "New")
     }
 
+    func testRulesOfEqualPriorityKeepTheirOrder() {
+        let rules = ["F", "1", "7"].map { name in
+            Rule(id: UUID(uuidString: "\(name)0000000-0000-0000-0000-000000000000")!, name: name,
+                 matchType: .domain, pattern: "a.example", targetBundleId: "com.test",
+                 targetAppName: "Test", priority: 50)
+        }
+        let merged = SyncConflictResolver.mergeRules(
+            local: Array(rules.prefix(2)), remote: rules.reversed())
+        XCTAssertEqual(merged.map(\.name), ["F", "1", "7"])
+        XCTAssertEqual(
+            SyncConflictResolver.mergeRules(local: [], remote: rules).map(\.name), ["F", "1", "7"])
+    }
+
     func testDisjointListsMerge() {
         let a = BrowserEntry(bundleIdentifier: "com.a", displayName: "A")
         let b = BrowserEntry(bundleIdentifier: "com.b", displayName: "B")

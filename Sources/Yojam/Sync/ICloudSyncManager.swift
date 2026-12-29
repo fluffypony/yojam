@@ -719,20 +719,15 @@ final class ICloudSyncManager {
                         }
                         .map { $0.rule.id })
                     .union(restoredSourceRuleIds)
-                let localBuiltIns = allLocal.filter { $0.isBuiltIn }
-                let local = SyncConflictResolver.remapRuleBrowserTargets(
-                    allLocal.filter { !$0.isBuiltIn },
-                    aliases: browserIdAliases)
                 let merged = SyncConflictResolver.mergeRules(
-                    local: local,
+                    local: SyncConflictResolver.remapRuleBrowserTargets(
+                        allLocal, aliases: browserIdAliases),
                     remote: remote,
                     preservingLocalRewriteFieldsForRemoteRuleIDs: legacyRuleIds,
                     preferringRemoteOnEqualTimestampForRuleIDs: restoredLegacyRuleIds)
-                var allRules = localBuiltIns
-                allRules.append(contentsOf: merged)
-                settingsStore.saveRules(allRules)
+                settingsStore.saveRules(merged)
                 // §4: Update live in-memory state
-                ruleEngine?.rules = allRules
+                ruleEngine?.rules = merged
             } catch {
                 YojamLogger.shared.log("iCloud pull rules failed: \(error.localizedDescription)")
             }
