@@ -273,8 +273,8 @@ final class RuleEngineTests: IsolatedSettingsTestCase {
             engine.orderedRules.map(\.name),
             ["Built-in A", "Older user rule", "Imported", "Built-in B"])
 
-        engine.addRule(rule("First new"))
-        engine.addRule(rule("Second new"))
+        engine.addRule(rule("First new", priority: engine.priorityForNewRule))
+        engine.addRule(rule("Second new", priority: engine.priorityForNewRule))
 
         XCTAssertEqual(
             engine.orderedRules.map(\.name),
@@ -282,7 +282,7 @@ final class RuleEngineTests: IsolatedSettingsTestCase {
     }
 
     @MainActor
-    func testNewRuleGoesAheadOfImportedRulesAndKeepsALowerPriority() {
+    func testNewRuleGoesAheadOfImportedRulesUnlessTheUserPicksAnotherPriority() {
         let store = makeSettingsStore()
         let originalRules = store.loadRules()
         defer { store.saveRules(originalRules) }
@@ -293,15 +293,14 @@ final class RuleEngineTests: IsolatedSettingsTestCase {
         let engine = RuleEngine(settingsStore: store)
         engine.rules = [imported]
 
-        engine.addRule(Rule(
-            name: "New", matchType: .all, pattern: "",
-            targetBundleId: "/bin/echo", targetAppName: "New"))
-        engine.addRule(Rule(
-            name: "Explicit", matchType: .all, pattern: "",
-            targetBundleId: "/bin/echo", targetAppName: "Explicit", priority: 1))
+        for (name, priority) in [("New", engine.priorityForNewRule), ("First", 1), ("Last", 500)] {
+            engine.addRule(Rule(
+                name: name, matchType: .all, pattern: "",
+                targetBundleId: "/bin/echo", targetAppName: name, priority: priority))
+        }
 
-        XCTAssertEqual(engine.orderedRules.map(\.name), ["Explicit", "New", "Imported"])
-        XCTAssertEqual(engine.orderedRules.map(\.priority), [1, 9, 10])
+        XCTAssertEqual(engine.orderedRules.map(\.name), ["First", "New", "Imported", "Last"])
+        XCTAssertEqual(engine.orderedRules.map(\.priority), [1, 9, 10, 500])
     }
 
     @MainActor

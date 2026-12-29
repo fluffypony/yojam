@@ -68,13 +68,15 @@ final class RuleEngine: ObservableObject {
         )
     }
 
+    /// Puts a new rule of the user's ahead of imported and built-in rules
+    /// without moving a stored rule.
+    var priorityForNewRule: Int {
+        let first = orderedRules.first { $0.isBuiltIn || Self.isImported($0) }
+        return max(1, min(100, first.map { $0.priority - 1 } ?? 100))
+    }
+
     func addRule(_ rule: Rule) {
         var r = rule
-        // A new rule of the user's must beat imported and built-in rules. Lower
-        // its priority rather than reindex, so stored rules keep their order.
-        if let first = orderedRules.first(where: { $0.isBuiltIn || Self.isImported($0) }) {
-            r.priority = min(r.priority, first.priority - 1)
-        }
         stampRuleChange(&r, previous: nil)
         rules.append(r)
         save()

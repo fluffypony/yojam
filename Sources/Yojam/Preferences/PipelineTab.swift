@@ -1260,6 +1260,7 @@ struct AddRuleSheet: View {
     private func loadEditing() {
         guard let rule = editing else {
             targetSelection = ""
+            priority = ruleEngine.priorityForNewRule
             return
         }
         name = rule.name
