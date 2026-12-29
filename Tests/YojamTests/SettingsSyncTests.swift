@@ -545,8 +545,11 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(engine.rules.first { $0.id == id }?.enabled, false)
         XCTAssertEqual(RuleEngine(settingsStore: store).rules.first { $0.id == id }?.enabled, false)
 
-        // A hand-kept file that this Mac uses for the first time.
+        // A hand-kept file, made from an export with installation dates, that
+        // this Mac uses for the first time.
         engine.toggleRule(id)
+        edited.browsers = [BrowserEntry(
+            bundleIdentifier: "com.example.browser", displayName: "Example", lastSeenAt: Date())]
         let ownPath = configDirectory.appendingPathComponent("own.json")
         try JSONEncoder().encode(edited).write(to: ownPath)
         store.configFilePath = ownPath.path

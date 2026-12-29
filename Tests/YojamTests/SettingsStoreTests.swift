@@ -828,9 +828,10 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
         // Only releases up to 1.2.0 wrote installation dates to the file.
         mirror.browsers.append(BrowserEntry(
             bundleIdentifier: "com.example.browser", displayName: "Example", lastSeenAt: Date()))
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(mirror).write(to: path, options: .atomic)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(mirror)) as? [String: Any])
+        object["version"] = 5
+        try JSONSerialization.data(withJSONObject: object).write(to: path, options: .atomic)
         store.configFilePath = path.path
         let manager = makeConfigFileManager(settingsStore: store) {
             engine.reloadRules()

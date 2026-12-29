@@ -769,11 +769,11 @@ final class SettingsStore: ObservableObject {
     func importConfigMirrorJSON(_ data: Data, isEdit: Bool = false) throws {
         var imported = try JSONDecoder().decode(SettingsExport.self, from: data)
         guard imported.isCompleteConfigMirror else { throw Self.notAnExport }
-        // Releases up to 1.2.0 wrote installation dates to the file, and switched
+        // Releases up to 1.2.0 wrote version 5 with installation dates, and switched
         // a built-in rule off when its app was missing. RuleEngine undoes that for
         // rules without a date. In any other file the user switched the rule off.
         let entries = imported.browsers + imported.emailClients + imported.phoneClients
-        if !entries.contains(where: { $0.lastSeenAt != nil }) {
+        if imported.version > 5 || !entries.contains(where: { $0.lastSeenAt != nil }) {
             for index in imported.rules.indices
                 where imported.rules[index].isBuiltIn
                     && !imported.rules[index].enabled
