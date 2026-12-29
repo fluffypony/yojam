@@ -48,4 +48,25 @@ final class BuiltInRulesTests: XCTestCase {
         let edited = BuiltInRules.merged(saved: [saved], deletedIds: [])
         XCTAssertEqual(edited.first { $0.id == saved.id }?.pattern, "zoom.us/j/999")
     }
+    /// A drag numbers all rules anew, so a user's rule can have a higher number
+    /// than a built-in that a later version adds.
+    func testNewBuiltInRulesRankBehindTheSavedOnes() throws {
+        let added = BuiltInRules.all.filter { $0.name.hasPrefix("Figma (") && $0.matchType == .regex }
+        XCTAssertEqual(added.count, 2)
+        var saved = BuiltInRules.all.filter { !added.contains($0) }
+        saved.append(Rule(
+            name: "Work", matchType: .domainSuffix, pattern: "figma.com",
+            targetBundleId: "com.example.work", targetAppName: "Work"))
+        for index in saved.indices { saved[index].priority = (index + 1) * 10 }
+
+        let merged = RuleOrdering.sorted(BuiltInRules.merged(saved: saved, deletedIds: []))
+        XCTAssertEqual(merged.map(\.name), saved.map(\.name) + added.map(\.name))
+        XCTAssertEqual(target("https://figma.com/board/abc", rules: merged), "com.example.work")
+
+        // A list without any built-ins did not come from an older version.
+        let own = [Rule(name: "All", matchType: .all, pattern: "", targetBundleId: "com.example.work",
+                        targetAppName: "Work", priority: 1_000)]
+        XCTAssertEqual(
+            Array(BuiltInRules.merged(saved: own, deletedIds: []).dropFirst()), BuiltInRules.all)
+    }
 }

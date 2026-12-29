@@ -177,7 +177,14 @@ public enum BuiltInRules {
             merged.append(current)
         }
         // Append brand-new built-in rules the user hasn't seen yet and hasn't deleted.
-        merged += all.filter { !seenIds.contains($0.id) && !deletedIds.contains($0.id) }
-        return merged
+        // Rules saved by an older version come first, so that an update takes no
+        // link away from them.
+        var added = all.filter { !seenIds.contains($0.id) && !deletedIds.contains($0.id) }
+        if merged.contains(where: \.isBuiltIn), let last = merged.map(\.priority).max() {
+            for index in added.indices {
+                added[index].priority = max(added[index].priority, last + 1 + index)
+            }
+        }
+        return merged + added
     }
 }
