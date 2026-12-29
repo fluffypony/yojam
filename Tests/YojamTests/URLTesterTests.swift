@@ -133,4 +133,30 @@ final class RoutingConfigurationBuilderTests: IsolatedSettingsTestCase {
         XCTAssertTrue(configuration.shortlinkResolutionEnabled)
         XCTAssertEqual(configuration.shortlinkResolutionHosts, store.shortlinkResolutionHosts)
     }
+
+    func testARuleForARemovedEntryDoesNotOpenInOneThatIsSwitchedOff() {
+        let store = makeSettingsStore()
+        let browsers = BrowserManager(settingsStore: store)
+        browsers.browsers = [BrowserEntry(
+            bundleIdentifier: "installed", displayName: "Personal", enabled: false,
+            userDataDirectory: "/tmp/Personal")]
+        let rules = RuleEngine(settingsStore: store)
+        rules.rules = [Rule(
+            name: "Work", matchType: .domain, pattern: "corp.example",
+            targetBundleId: "installed", targetAppName: "Work",
+            targetBrowserEntryId: UUID(), ruleProfileId: "Default")]
+        let configuration = RoutingConfigurationBuilder(
+            settingsStore: store, browserManager: browsers, ruleEngine: rules,
+            routingSuggestionEngine: makeRoutingSuggestionEngine(),
+            isInstalled: { $0 == "installed" }).build()
+
+        let decision = RoutingService.decide(
+            request: IncomingLinkRequest(
+                url: URL(string: "https://corp.example/")!, origin: .defaultHandler),
+            configuration: configuration)
+
+        guard case .openDirect(let entry, _, _, _, _) = decision
+        else { return XCTFail("No browser entry is left to ask about") }
+        XCTAssertNil(entry.userDataDirectory)
+    }
 }

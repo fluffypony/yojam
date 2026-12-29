@@ -248,7 +248,8 @@ extension Rule {
         if let sameName = sameApp.first(where: { $0.fullDisplayName == targetAppName }) {
             rule.targetBrowserEntryId = sameName.id
         } else if !targetAppName.contains(BrowserEntry.profileSeparator),
-                  sameApp.allSatisfy({ $0.profileId == nil }) {
+                  sameApp.allSatisfy({ $0.profileId == nil }),
+                  ruleProfileId == nil || !sameApp.contains(where: \.reachesOtherProfiles) {
             // The app itself was the target. Without an entry it opens as is.
             rule.targetBrowserEntryId = sameApp.first?.id
         }

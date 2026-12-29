@@ -887,35 +887,42 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
         XCTAssertEqual(rule?.ruleProfileId, "Profile 1")
     }
 
-    /// Two data folders of one browser can hold profiles with the same name.
-    func testRuleThatNamesItsProfileStaysInTheDataFolderOfItsEntry() {
-        func chrome(_ name: String, strip: Bool) -> BrowserEntry {
-            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: name,
-                         stripUTMParams: strip, userDataDirectory: "/tmp/\(name)")
+    /// Two data folders of one browser can hold profiles with the same name, and
+    /// launch arguments can name a folder too.
+    func testRuleThatNamesItsProfileAsksWhenItsEntryOrTheNextUsesAnotherDataFolder() {
+        func chrome(folder: String? = nil, arguments: String? = nil) -> BrowserEntry {
+            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome",
+                         stripUTMParams: true, userDataDirectory: folder,
+                         customLaunchArgs: arguments)
         }
-        let work = chrome("Work", strip: false)
-        let rule = Rule(
-            name: "Work", matchType: .domain, pattern: "corp.example",
-            targetBundleId: "com.google.Chrome", targetAppName: "Work",
-            targetBrowserEntryId: work.id, ruleProfileId: "Default")
         let url = URL(string: "https://corp.example/report?source=required")!
-        func decide(disabled: [BrowserEntry]) -> RouteDecision {
-            RoutingService.decide(
+        /// `named` is the entry of the rule. It is switched off, or gone if nil.
+        func decide(named: BrowserEntry?, enabled: BrowserEntry) -> RouteDecision {
+            let rule = Rule(
+                name: "Work", matchType: .domain, pattern: "corp.example",
+                targetBundleId: "com.google.Chrome", targetAppName: "Work",
+                targetBrowserEntryId: named?.id ?? UUID(), ruleProfileId: "Default")
+            return RoutingService.decide(
                 request: IncomingLinkRequest(url: url, origin: .defaultHandler),
                 configuration: makeConfig(
-                    browsers: [chrome("Personal", strip: true)], disabledBrowsers: disabled,
+                    browsers: [enabled], disabledBrowsers: named.map { [$0] } ?? [],
                     rules: [rule], utmParams: ["source"]))
         }
 
-        // Switched off, the entry still says where its profiles are.
-        guard case .openDirect(let entry, let opened, _, _, _) = decide(disabled: [work])
-        else { return XCTFail("The rule says where to open") }
-        XCTAssertEqual(entry, work)
-        XCTAssertEqual(opened, url)
-
-        guard case .showPicker(_, _, let offered, _, _, _, _) = decide(disabled: [])
-        else { return XCTFail("The folder of another entry can hold another Default profile") }
-        XCTAssertEqual(offered, url)
+        let plain = chrome()
+        for named in [chrome(), nil] {
+            guard case .openDirect(let entry, _, _, _, _) = decide(named: named, enabled: plain)
+            else { return XCTFail("The rule's own profile decides where to open") }
+            XCTAssertEqual(entry, plain)
+        }
+        let others = [chrome(folder: "/tmp/Personal"),
+                      chrome(arguments: "--user-data-dir=/tmp/Personal $URL")]
+        for (named, enabled) in others.map({ ($0, plain) }) + others.map({ (nil, $0) }) {
+            guard case .showPicker(_, _, let offered, _, _, _, _) =
+                decide(named: named, enabled: enabled)
+            else { return XCTFail("Another folder can hold another Default profile") }
+            XCTAssertEqual(offered, url)
+        }
     }
 
     // MARK: - Links that an app sends out

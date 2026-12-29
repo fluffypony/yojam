@@ -5,8 +5,7 @@ import Foundation
 public struct RoutingConfiguration: Sendable {
     /// Enabled, installed browsers in display order.
     public let browsers: [BrowserEntry]
-    /// Browsers that are switched off. They are not offered, but a rule can
-    /// still name a profile in one.
+    /// Browsers that are switched off. A rule can still name one of them.
     public let disabledBrowsers: [BrowserEntry]
     /// Enabled, installed email clients in display order.
     public let emailClients: [BrowserEntry]

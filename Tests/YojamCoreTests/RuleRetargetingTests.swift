@@ -37,6 +37,17 @@ final class RuleRetargetingTests: XCTestCase {
         XCTAssertEqual(rule.retargeted(among: [chrome, work]), rule)
     }
 
+    /// The data folder of another entry can hold another profile with that name.
+    func testRuleForItsOwnProfileStaysOutOfTheDataFolderOfAnotherEntry() {
+        var personal = chrome
+        personal.userDataDirectory = "/tmp/Personal"
+        var rule = rule(for: "My Chrome")
+        XCTAssertEqual(rule.retargeted(among: [personal]).targetBrowserEntryId, personal.id)
+        rule.ruleProfileId = "Default"
+        XCTAssertEqual(rule.retargeted(among: [personal]), rule)
+        XCTAssertEqual(rule.retargeted(among: [chrome]).targetBrowserEntryId, chrome.id)
+    }
+
     func testRuleForAnAppWithoutAnEntryTargetsTheApp() {
         XCTAssertNil(rule(for: "Chrome").retargeted(among: [firefox]).targetBrowserEntryId)
     }

@@ -72,6 +72,30 @@ final class RoutingSnapshotLoaderTests: IsolatedRoutingTestCase {
         XCTAssertEqual(config.disabledBrowsers, [off])
     }
 
+    func testRuleForARemovedEntryDoesNotOpenInOneThatIsSwitchedOff() throws {
+        let store = makeSharedStore()
+        let personal = BrowserEntry(
+            bundleIdentifier: "com.google.Chrome", displayName: "Personal", enabled: false,
+            userDataDirectory: "/tmp/Personal")
+        let rule = Rule(
+            name: "Work", matchType: .domain, pattern: "corp.example",
+            targetBundleId: "com.google.Chrome", targetAppName: "Work",
+            targetBrowserEntryId: UUID(), ruleProfileId: "Default")
+        store.defaults.set(
+            try JSONEncoder().encode([personal]), forKey: SharedRoutingStore.Keys.browsers)
+        store.defaults.set(
+            try JSONEncoder().encode([rule]), forKey: SharedRoutingStore.Keys.rules)
+
+        let decision = RoutingService.decide(
+            request: IncomingLinkRequest(
+                url: URL(string: "https://corp.example/")!, origin: .defaultHandler),
+            configuration: try XCTUnwrap(load(store)))
+
+        guard case .openDirect(let entry, _, _, _, _) = decision
+        else { return XCTFail("No browser entry is left to ask about") }
+        XCTAssertNil(entry.userDataDirectory)
+    }
+
     func testDefaultInstallCheckFindsSystemApps() {
         XCTAssertTrue(RoutingSnapshotLoader.isInstalled("com.apple.Safari"))
         XCTAssertFalse(RoutingSnapshotLoader.isInstalled("org.yojam.tests.no-such-app"))

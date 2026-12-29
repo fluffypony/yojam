@@ -72,6 +72,14 @@ public struct BrowserEntry: Codable, Identifiable, Hashable, Sendable {
         return displayName
     }
 
+    /// Whether the entry can open other profiles than the app itself, through a
+    /// data folder or launch arguments of its own.
+    var reachesOtherProfiles: Bool {
+        [userDataDirectory, customLaunchArgs].contains {
+            $0?.contains { !$0.isWhitespace } == true
+        }
+    }
+
     private static func displayName(forProfileName profileName: String) -> String {
         switch profileName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "default":
