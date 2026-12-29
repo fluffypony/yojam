@@ -92,9 +92,10 @@ final class BrowserManager: ObservableObject {
 
     /// Remove duplicate profile entries and profile entries with empty names
     /// that may have been created by earlier versions of profile discovery.
+    /// An entry without any name is one the user wrote into the config file.
     private func deduplicateProfileEntries() {
         let cleanedInput = browsers.compactMap { entry -> BrowserEntry? in
-            guard !(entry.profileId != nil && (entry.profileName ?? "").isEmpty) else {
+            guard entry.profileId == nil || entry.profileName?.isEmpty != true else {
                 return nil
             }
             return Self.clearingDefaultProfileSelectionIfNeeded(entry)
