@@ -6,6 +6,10 @@ import YojamCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The running delegate, for App Intents. `NSApp.delegate` is SwiftUI's
+    /// own wrapper under `@NSApplicationDelegateAdaptor`.
+    private(set) static weak var shared: AppDelegate?
+
     // MARK: - Core Subsystems
     let settingsStore = SettingsStore()
     let browserManager: BrowserManager
@@ -75,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ruleEngine: ruleEngine,
             routingSuggestionEngine: routingSuggestionEngine)
         super.init()
+        Self.shared = self
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {

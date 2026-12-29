@@ -1,5 +1,4 @@
 import AppIntents
-import AppKit
 import YojamCore
 
 struct OpenURLInBrowserIntent: AppIntent {
@@ -13,8 +12,8 @@ struct OpenURLInBrowserIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let delegate = NSApp.delegate as? AppDelegate else {
-            return .result()
+        guard let delegate = AppDelegate.shared else {
+            throw OpenURLError.yojamNotRunning
         }
 
         let request = IncomingLinkRequest(
@@ -27,4 +26,10 @@ struct OpenURLInBrowserIntent: AppIntent {
 
         return .result()
     }
+}
+
+private enum OpenURLError: Error, CustomLocalizedStringResourceConvertible {
+    case yojamNotRunning
+
+    var localizedStringResource: LocalizedStringResource { "Yojam is not running." }
 }
