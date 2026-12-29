@@ -238,6 +238,18 @@ echo "Checking native messaging helper identity..."
   exit 1
 }
 
+echo "Checking Share Extension..."
+[ "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw -o - "$SHARE_INFO")" \
+  = "com.apple.share-services" ] || {
+  echo "FAIL: Share extension point is missing or invalid"
+  exit 1
+}
+[ "$(plutil -extract NSExtension.NSExtensionPrincipalClass raw -o - "$SHARE_INFO")" \
+  = "YojamShareExtension.ShareViewController" ] || {
+  echo "FAIL: Share extension principal class is missing or invalid"
+  exit 1
+}
+
 echo "Checking Safari Web Extension..."
 [ -d "$SAFARI_EXTENSION" ] || {
   echo "FAIL: YojamSafariExtension.appex not found in bundle"

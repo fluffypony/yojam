@@ -175,8 +175,17 @@ targets:
     info:
       path: Sources/YojamShareExtension/Info.plist
       properties:
+        CFBundleDisplayName: Open in Yojam
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShareViewController"
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
     entitlements:
       path: Sources/YojamShareExtension/YojamShareExtension.entitlements
       properties:
