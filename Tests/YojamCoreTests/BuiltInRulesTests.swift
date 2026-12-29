@@ -48,6 +48,7 @@ final class BuiltInRulesTests: XCTestCase {
         let edited = BuiltInRules.merged(saved: [saved], deletedIds: [])
         XCTAssertEqual(edited.first { $0.id == saved.id }?.pattern, "zoom.us/j/999")
     }
+
     /// A drag numbers all rules anew, so a user's rule can have a higher number
     /// than a built-in that a later version adds.
     func testNewBuiltInRulesRankBehindTheSavedOnes() throws {
@@ -68,5 +69,13 @@ final class BuiltInRulesTests: XCTestCase {
                         targetAppName: "Work", priority: 1_000)]
         XCTAssertEqual(
             Array(BuiltInRules.merged(saved: own, deletedIds: []).dropFirst()), BuiltInRules.all)
+    }
+
+    func testTheHighestPriorityLeavesNoNumberForANewBuiltIn() {
+        var last = BuiltInRules.all[0]
+        last.priority = .max
+        let merged = BuiltInRules.merged(saved: [last], deletedIds: [])
+        XCTAssertEqual(RuleOrdering.sorted(merged).first, last)
+        XCTAssertEqual(merged.count, BuiltInRules.all.count)
     }
 }

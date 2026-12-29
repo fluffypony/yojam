@@ -72,7 +72,7 @@ final class RuleEngine: ObservableObject {
     /// without moving a stored rule.
     var priorityForNewRule: Int {
         let first = orderedRules.first { $0.isBuiltIn || Self.isImported($0) }
-        return max(1, min(100, first.map { $0.priority - 1 } ?? 100))
+        return max(2, min(101, first?.priority ?? 101)) - 1
     }
 
     func addRule(_ rule: Rule) {

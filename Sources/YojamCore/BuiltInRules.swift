@@ -182,7 +182,8 @@ public enum BuiltInRules {
         var added = all.filter { !seenIds.contains($0.id) && !deletedIds.contains($0.id) }
         if merged.contains(where: \.isBuiltIn), let last = merged.map(\.priority).max() {
             for index in added.indices {
-                added[index].priority = max(added[index].priority, last + 1 + index)
+                let (next, overflow) = last.addingReportingOverflow(1 + index)
+                added[index].priority = max(added[index].priority, overflow ? .max : next)
             }
         }
         return merged + added
