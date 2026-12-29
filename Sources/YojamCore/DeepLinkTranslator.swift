@@ -3,11 +3,15 @@ import Foundation
 /// Rewrites a web link into an app's own URL scheme when that app ignores
 /// plain `https` links handed to it by Launch Services.
 ///
-/// Discord is the known case. Its desktop app activates when it receives
-/// `https://discord.com/channels/…` but never navigates, because its
-/// `open-url` handler only acts on the `discord://` scheme. That scheme
-/// mirrors the web paths under the `-` placeholder host, so
-/// `discord://-/channels/<guild>/<channel>/<message>` lands on the message.
+/// Discord and Slack are the known cases. Their desktop apps activate when they
+/// receive a web link but never navigate, because their `open-url` handlers
+/// only act on their own schemes.
+///
+/// - `discord://` mirrors the web paths under the `-` placeholder host, so
+///   `discord://-/channels/<guild>/<channel>/<message>` lands on the message.
+/// - `slack://permalink?url=<web link>` lets Slack find the workspace, channel,
+///   message or thread. Slack sends a link that it cannot open to the default
+///   browser, so `RoutingService` must not return it.
 ///
 /// Translation happens at launch time only. Routing decisions, Link History,
 /// and the URL tester keep the original web link.
@@ -19,6 +23,9 @@ public enum DeepLinkTranslator {
               scheme == "http" || scheme == "https" else { return url }
         if isDiscord(targetBundleId) {
             return discordDeepLink(for: url) ?? url
+        }
+        if targetBundleId == slackBundleIdentifier {
+            return slackDeepLink(for: url) ?? url
         }
         return url
     }
@@ -74,5 +81,27 @@ public enum DeepLinkTranslator {
         components.password = nil
         components.percentEncodedPath = path.isEmpty ? "/" : path
         return components.url
+    }
+
+    // MARK: - Slack
+
+    static let slackBundleIdentifier = "com.tinyspeck.slackmacgap"
+
+    private static let slackDomains = ["slack.com", "slack-gov.com"]
+
+    static func slackDeepLink(for url: URL) -> URL? {
+        guard let host = url.host?.lowercased(),
+              slackDomains.contains(where: { host == $0 || host.hasSuffix("." + $0) }),
+              var link = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        // Slack takes only https links without credentials.
+        link.scheme = "https"
+        link.user = nil
+        link.password = nil
+        // Encode "+" too, because Slack reads it as a space.
+        let unreserved = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        guard let value = link.string?.addingPercentEncoding(withAllowedCharacters: unreserved)
+        else { return nil }
+        return URL(string: "slack://permalink?url=" + value)
     }
 }

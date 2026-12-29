@@ -90,6 +90,40 @@ final class DeepLinkTranslatorTests: XCTestCase {
         XCTAssertEqual(translate("discord://-/channels/1/2"), "discord://-/channels/1/2")
     }
 
+    func testSlackGetsTheWholeWebLinkInItsOwnScheme() throws {
+        let slack = "com.tinyspeck.slackmacgap"
+        let link = "https://acme.slack.com/archives/C08MT6E1234/p1790512345678901"
+            + "?thread_ts=1790500000.000100&cid=C08MT6E1234&q=a+b%20c"
+        let translated = DeepLinkTranslator.translate(URL(string: link)!, targetBundleId: slack)
+
+        XCTAssertEqual(
+            translated.absoluteString,
+            "slack://permalink?url=https%3A%2F%2Facme.slack.com%2Farchives%2FC08MT6E1234"
+                + "%2Fp1790512345678901%3Fthread_ts%3D1790500000.000100%26cid%3DC08MT6E1234"
+                + "%26q%3Da%2Bb%2520c")
+        let items = try XCTUnwrap(URLComponents(string: translated.absoluteString)?.queryItems)
+        XCTAssertEqual(items, [URLQueryItem(name: "url", value: link)])
+    }
+
+    func testSlackTranslationStaysWithSlackLinks() {
+        func slack(_ link: String) -> String {
+            DeepLinkTranslator.translate(
+                URL(string: link)!, targetBundleId: "com.tinyspeck.slackmacgap").absoluteString
+        }
+        XCTAssertEqual(
+            slack("http://me:pw@ACME.slack.com/archives/C1"),
+            "slack://permalink?url=https%3A%2F%2FACME.slack.com%2Farchives%2FC1")
+        XCTAssertEqual(
+            slack("https://agency.slack-gov.com/archives/C1"),
+            "slack://permalink?url=https%3A%2F%2Fagency.slack-gov.com%2Farchives%2FC1")
+        for link in ["https://slack.com.example/archives/C1", "https://notslack.com/archives/C1",
+                     "slack://open"] {
+            XCTAssertEqual(slack(link), link)
+        }
+        XCTAssertEqual(translate("https://acme.slack.com/archives/C1", target: "com.google.Chrome"),
+                       "https://acme.slack.com/archives/C1")
+    }
+
     func testTranslatesReportsWhetherTheAppSeesADifferentURL() {
         let channel = URL(string: "https://discord.com/channels/1/2")!
         XCTAssertTrue(DeepLinkTranslator.translates(channel, targetBundleId: discord))
