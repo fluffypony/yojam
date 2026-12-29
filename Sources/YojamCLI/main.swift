@@ -167,7 +167,7 @@ func handlePreview(_ args: [String]) async {
         origin: .urlScheme
     )
     let decision = RoutingService.decide(request: request, configuration: config)
-    let preview = RouteDecisionPreview.from(decision)
+    let preview = RouteDecisionPreview.from(decision, configuration: config)
 
     if jsonOutput {
         let encoder = JSONEncoder()

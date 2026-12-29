@@ -103,7 +103,7 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             origin: .safariExtension
         )
         let decision = RoutingService.decide(request: request, configuration: config)
-        let preview = RouteDecisionPreview.from(decision)
+        let preview = RouteDecisionPreview.from(decision, configuration: config)
 
         let encoder = JSONEncoder()
         if let previewData = try? encoder.encode(preview),

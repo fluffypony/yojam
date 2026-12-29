@@ -50,7 +50,9 @@ public struct RouteDecisionPreview: Codable, Sendable {
         self.pickerCandidates = pickerCandidates
     }
 
-    public static func from(_ decision: RouteDecision) -> RouteDecisionPreview {
+    public static func from(
+        _ decision: RouteDecision, configuration: RoutingConfiguration
+    ) -> RouteDecisionPreview {
         switch decision {
         case .openDirect(let browser, let finalURL, let privateWindow, let reason, _):
             let isMailto = finalURL.scheme?.lowercased() == "mailto"
@@ -95,14 +97,17 @@ public struct RouteDecisionPreview: Codable, Sendable {
             )
 
         case .openSystemDefault(let url):
+            // The app opens these in the first usable browser in the list.
+            let browser = configuration.browsers.first
             return RouteDecisionPreview(
                 kind: .openSystemDefault,
-                summary: "Would open via system default",
-                targetBundleId: nil,
-                targetDisplayName: nil,
+                summary: browser.map { "Would open in \($0.fullDisplayName)" }
+                    ?? "Would not open: no enabled browser is installed",
+                targetBundleId: browser?.bundleIdentifier,
+                targetDisplayName: browser?.fullDisplayName,
                 finalURL: url.absoluteString,
                 reason: nil,
-                privateWindow: false,
+                privateWindow: browser?.openInPrivateWindow ?? false,
                 isEmail: false,
                 isPhone: false,
                 preselectedDisplayName: nil,

@@ -21,7 +21,7 @@ struct ApplyURLRulesIntent: AppIntent {
             origin: .urlScheme
         )
         let decision = RoutingService.decide(request: request, configuration: config)
-        let preview = RouteDecisionPreview.from(decision)
+        let preview = RouteDecisionPreview.from(decision, configuration: config)
         return .result(value: preview.summary)
     }
 }

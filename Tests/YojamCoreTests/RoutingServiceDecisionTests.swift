@@ -813,7 +813,7 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
         let decision = RouteDecision.openDirect(
             browser: entry, finalURL: URL(string: "https://example.com")!,
             privateWindow: false, reason: "Test rule")
-        let preview = RouteDecisionPreview.from(decision)
+        let preview = RouteDecisionPreview.from(decision, configuration: makeConfig())
         XCTAssertEqual(preview.kind, .openDirect)
         XCTAssertEqual(preview.targetBundleId, "com.google.Chrome")
         XCTAssertTrue(preview.summary.contains("Chrome"))
@@ -824,7 +824,7 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
             entries: [chrome, firefox], preselectedIndex: 0,
             finalURL: URL(string: "https://example.com")!,
             isEmail: false, reason: nil)
-        let preview = RouteDecisionPreview.from(decision)
+        let preview = RouteDecisionPreview.from(decision, configuration: makeConfig())
         XCTAssertEqual(preview.kind, .showPicker)
         XCTAssertEqual(preview.pickerCandidates?.count, 2)
         XCTAssertEqual(preview.preselectedDisplayName, "Chrome")
@@ -833,10 +833,27 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
     func testPreviewFromSystemPhoneHandler() {
         let decision = RouteDecision.openSystemPhoneHandler(
             URL(string: "tel:+15551234567")!)
-        let preview = RouteDecisionPreview.from(decision)
+        let preview = RouteDecisionPreview.from(decision, configuration: makeConfig())
         XCTAssertEqual(preview.kind, .openSystemPhoneHandler)
         XCTAssertTrue(preview.isPhone)
         XCTAssertFalse(preview.isEmail)
+    }
+
+    func testPreviewNamesTheBrowserThatGetsALinkWithoutARule() {
+        func preview(_ config: RoutingConfiguration) -> RouteDecisionPreview {
+            let request = IncomingLinkRequest(
+                url: URL(string: "https://example.com")!, origin: .safariExtension)
+            return .from(
+                RoutingService.decide(request: request, configuration: config),
+                configuration: config)
+        }
+        let first = preview(makeConfig(browsers: [firefox, chrome], activationMode: .holdShift))
+        XCTAssertEqual(first.summary, "Would open in Firefox")
+        XCTAssertEqual(first.targetBundleId, "org.mozilla.firefox")
+
+        let none = preview(makeConfig(activationMode: .holdShift))
+        XCTAssertEqual(none.summary, "Would not open: no enabled browser is installed")
+        XCTAssertNil(none.targetBundleId)
     }
 
     // MARK: - Rule targets that are unavailable

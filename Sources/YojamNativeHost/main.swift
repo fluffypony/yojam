@@ -217,7 +217,7 @@ while let req = readMessage() {
             forcePrivateWindow: req.forcePrivate ?? false
         )
         let decision = RoutingService.decide(request: request, configuration: config)
-        writeMessage(HostResponse(ok: true, preview: .from(decision), error: nil))
+        writeMessage(HostResponse(ok: true, preview: .from(decision, configuration: config), error: nil))
         // IMPORTANT: do NOT break — keep processing further preview messages
 
     default:
