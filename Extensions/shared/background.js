@@ -52,6 +52,25 @@ function isRoutedRecently(tabId) {
   return true;
 }
 
+// Links just handed to Yojam. When Yojam sends one back to this browser it
+// arrives in another tab and must load, or it would be routed for ever.
+// storage.session outlives a suspended event page; not every browser has it.
+const HANDOFF_MS = 60_000;
+const memory = new Map();
+const handoffs = chrome.storage?.session ?? {
+  get: async (key) => ({ [key]: memory.get(key) }),
+  set: async (values) => Object.entries(values).forEach(([k, v]) => memory.set(k, v)),
+  remove: async (key) => memory.delete(key),
+};
+
+async function takeHandoff(tabId, url) {
+  const key = `handoff:${url}`;
+  const handoff = (await handoffs.get(key))[key];
+  if (!handoff || handoff.tabId === tabId || handoff.expires < Date.now()) return false;
+  await handoffs.remove(key);
+  return true;
+}
+
 function showContainerError(tabId) {
   chrome.tabs.update(tabId, {
     url: chrome.runtime.getURL("container-error.html"),
@@ -62,9 +81,13 @@ async function routeNavigation(d) {
   if (d.frameId !== 0 || !/^https?:\/\//i.test(d.url)) return;
   await settingsReady;
   if (!alwaysRoute) return;
+  if (await takeHandoff(d.tabId, d.url)) return;
   if (isRoutedRecently(d.tabId)) return;
 
   routedTabs.set(d.tabId, Date.now() + 3000);
+  await handoffs.set({
+    [`handoff:${d.url}`]: { tabId: d.tabId, expires: Date.now() + HANDOFF_MS },
+  });
   const yojamURL = buildYojamURL(d.url, getSourceSentinel());
   await chrome.tabs.update(d.tabId, { url: yojamURL });
 }

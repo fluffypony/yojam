@@ -156,3 +156,57 @@ test("container APIs keep Orion interception without Firefox manifest metadata",
     url: "https://yojam-container.invalid/open?c=Missing&u=https%3A%2F%2Fexample.com" });
   assert.deepEqual(navigations, [{ id: 5, url: "chrome-extension://test/container-error.html" }]);
 });
+
+const route = (navigate, tabId, url = "https://example.com/work") =>
+  navigate({ frameId: 0, tabId, url });
+const storageArea = (data = {}) => ({
+  data,
+  get: async key => (key in data ? { [key]: data[key] } : {}),
+  set: async values => Object.assign(data, values),
+  remove: async key => { delete data[key]; },
+});
+
+test("a link Yojam hands back loads in its new tab, once", async () => {
+  const navigate = await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  await route(navigate, 1);
+  await route(navigate, 2);
+  assert.equal(navigations.length, 1);
+  await route(navigate, 3);
+  assert.equal(navigations.length, 2);
+});
+
+test("the same link in the original tab is routed again after the tab guard", async t => {
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  const navigate = await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  await route(navigate, 1);
+  now += 4_000;
+  await route(navigate, 1);
+  assert.equal(navigations.length, 2);
+});
+
+test("a handed back link is forgotten after a minute", async t => {
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  const navigate = await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  await route(navigate, 1);
+  now += 61_000;
+  await route(navigate, 2);
+  assert.equal(navigations.length, 2);
+});
+
+test("a restarted event page still recognises a handed back link", async () => {
+  const session = storageArea();
+  chrome.storage.session = session;
+  const first = await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  await route(first, 1);
+  chrome.webNavigation.onBeforeNavigate = event();
+  const second = await loadWorker();
+  await route(second, 2);
+  assert.equal(navigations.length, 1);
+  assert.deepEqual(session.data, {});
+});
