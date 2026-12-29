@@ -16,50 +16,71 @@ struct ChromiumProfileReader: Sendable {
         bundleId: String,
         userDataDirectory: String? = nil
     ) -> [BrowserProfile] {
-        let localStatePath = userDataRoot(
+        let root = userDataRoot(
             appSupportPath: appSupportPath,
             userDataDirectory: userDataDirectory)
-            .appendingPathComponent("Local State")
-        guard let data = try? Data(contentsOf: localStatePath) else {
-            YojamLogger.shared.log("ChromiumProfileReader: Local State not found at \(localStatePath.path)")
+        let localState = root.appendingPathComponent("Local State").path
+        guard FileManager.default.fileExists(atPath: localState) else {
+            YojamLogger.shared.log("ChromiumProfileReader: Local State not found at \(localState)")
             return []
         }
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let profileDict = json["profile"] as? [String: Any],
-              let infoCache = profileDict["info_cache"] as? [String: [String: Any]]
-        else {
-            // Chrome writes Local State live; retry once on parse failure
+        var list = profileList(in: root)
+        if list == nil {
+            // The browser may have been writing the file.
             usleep(100_000)
-            guard let retryData = try? Data(contentsOf: localStatePath),
-                  let json = try? JSONSerialization.jsonObject(with: retryData) as? [String: Any],
-                  let profileDict = json["profile"] as? [String: Any],
-                  let infoCache = profileDict["info_cache"] as? [String: [String: Any]]
-            else {
-                YojamLogger.shared.log("ChromiumProfileReader: Failed to parse Local State for \(bundleId)")
-                return []
-            }
-            let lastUsed = profileDict["last_used"] as? String ?? "Default"
-            return infoCache.compactMap { (dirName, info) -> BrowserProfile? in
-                let rawName = info["name"] as? String ?? info["gaia_name"] as? String
-                let name = rawName.flatMap { $0.isEmpty ? nil : $0 } ?? dirName
-                let email = info["user_name"] as? String
-                return BrowserProfile(id: dirName, name: name, email: email,
-                                      browserBundleId: bundleId, isDefault: dirName == lastUsed)
-            }.sorted { $0.name < $1.name }
+            list = profileList(in: root)
         }
-        // "profile.last_used" identifies which profile opens on launch
-        let lastUsed = profileDict["last_used"] as? String ?? "Default"
-        return infoCache.compactMap { (dirName, info) -> BrowserProfile? in
-            let rawName = info["name"] as? String
-                ?? info["gaia_name"] as? String
-            let name = rawName.flatMap { $0.isEmpty ? nil : $0 } ?? dirName
-            let email = info["user_name"] as? String
+        guard let list else {
+            YojamLogger.shared.log("ChromiumProfileReader: Failed to parse Local State for \(bundleId)")
+            return []
+        }
+        return list.profiles.map { directory, info in
+            let names = [info["name"], info["gaia_name"]].compactMap { $0 as? String }
             return BrowserProfile(
-                id: dirName, name: name, email: email,
+                id: directory,
+                name: names.first.flatMap { $0.isEmpty ? nil : $0 } ?? directory,
+                email: info["user_name"] as? String,
                 browserBundleId: bundleId,
-                isDefault: dirName == lastUsed
-            )
+                isDefault: directory == (list.lastUsed ?? "Default"))
         }.sorted { $0.name < $1.name }
+    }
+
+    /// Whether a link that names no profile opens in this one: the browser has
+    /// no other, and no other instance of it could take the link.
+    func isOnlyProfile(
+        _ profileId: String,
+        appSupportPath: String,
+        runningInstances: [pid_t]
+    ) -> Bool {
+        let root = userDataRoot(appSupportPath: appSupportPath, userDataDirectory: nil)
+        guard runningInstances.isEmpty || runningInstances == [instance(using: root)],
+              let list = profileList(in: root) else { return false }
+        // A guest window makes the guest profile the last one used.
+        return Array(list.profiles.keys) == [profileId] && (list.lastUsed ?? profileId) == profileId
+    }
+
+    private struct ProfileList {
+        let profiles: [String: [String: Any]]
+        /// The profile that the browser opens at launch.
+        let lastUsed: String?
+    }
+
+    private func profileList(in root: URL) -> ProfileList? {
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("Local State")),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let section = json["profile"] as? [String: Any],
+              let profiles = section["info_cache"] as? [String: [String: Any]] else { return nil }
+        return ProfileList(profiles: profiles, lastUsed: section["last_used"] as? String)
+    }
+
+    /// While a browser uses a data directory, SingletonLock there is a link to
+    /// "host name-process ID".
+    private func instance(using root: URL) -> pid_t? {
+        let lock = root.appendingPathComponent("SingletonLock").path
+        guard let owner = try? FileManager.default.destinationOfSymbolicLink(atPath: lock) else {
+            return nil
+        }
+        return owner.split(separator: "-").last.flatMap { pid_t($0) }
     }
 
     private func userDataRoot(

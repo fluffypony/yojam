@@ -1132,7 +1132,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Combine profile + private window arguments
         var arguments: [String] = []
         if let bundleId {
-            if let profile {
+            if let profile, !ProfileLaunchHelper.isOnlyProfile(
+                profile, browserBundleId: bundleId, userDataDirectory: userDataDirectory) {
                 arguments.append(contentsOf: ProfileLaunchHelper.launchArguments(
                     forProfile: profile,
                     browserBundleId: bundleId,

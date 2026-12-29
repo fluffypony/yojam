@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 enum ProfileLaunchHelper {
     static func launchArguments(
@@ -29,6 +29,26 @@ enum ProfileLaunchHelper {
             }
             return ["-P", profileId]
         }
+    }
+
+    /// Whether a plain link reaches this profile anyway. A running browser takes
+    /// a profile only from a second process of its own, and that is slower.
+    static func isOnlyProfile(
+        _ profileId: String,
+        browserBundleId: String,
+        userDataDirectory: String?
+    ) -> Bool {
+        guard let configuration = BrowserProfileCatalog.configuration(for: browserBundleId),
+              configuration.engine == .chromium,
+              dataDirectoryArguments(
+                userDataDirectory: userDataDirectory,
+                browserBundleId: browserBundleId).isEmpty else { return false }
+        return ChromiumProfileReader().isOnlyProfile(
+            profileId,
+            appSupportPath: configuration.appSupportPath,
+            runningInstances: NSRunningApplication
+                .runningApplications(withBundleIdentifier: browserBundleId)
+                .map(\.processIdentifier))
     }
 
     static func dataDirectoryArguments(
