@@ -3,8 +3,12 @@ import XCTest
 import YojamCore
 
 class IsolatedSettingsTestCase: XCTestCase {
-    let appSuiteName = "org.yojam.tests.app.\(UUID().uuidString)"
-    let routingSuiteName = "org.yojam.tests.routing.\(UUID().uuidString)"
+    /// Holds the settings suites, whose names are paths. A suite with a plain name leaves an empty file in
+    /// ~/Library/Preferences, and that file comes back after a delete.
+    let suiteDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("yojam-test-suites-\(UUID().uuidString)", isDirectory: true)
+    var appSuiteName: String { suiteDirectory.appendingPathComponent("app").path }
+    var routingSuiteName: String { suiteDirectory.appendingPathComponent("routing").path }
     let configDirectory = FileManager.default.temporaryDirectory
         .appendingPathComponent("yojam-tests-\(UUID().uuidString)", isDirectory: true)
 
@@ -44,9 +48,15 @@ class IsolatedSettingsTestCase: XCTestCase {
                                 saveDelay: saveDelay, onPersistedChange: onPersistedChange)
     }
 
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try FileManager.default.createDirectory(at: suiteDirectory, withIntermediateDirectories: true)
+    }
+
     override func tearDown() {
         UserDefaults(suiteName: appSuiteName)?.removePersistentDomain(forName: appSuiteName)
         UserDefaults(suiteName: routingSuiteName)?.removePersistentDomain(forName: routingSuiteName)
+        try? FileManager.default.removeItem(at: suiteDirectory)
         try? FileManager.default.removeItem(at: configDirectory)
         super.tearDown()
     }

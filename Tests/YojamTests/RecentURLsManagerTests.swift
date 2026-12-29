@@ -2,11 +2,10 @@ import XCTest
 @testable import Yojam
 import YojamCore
 
-final class RecentURLsManagerTests: XCTestCase {
+final class RecentURLsManagerTests: IsolatedSettingsTestCase {
     @MainActor
     func testPersistenceRestoresExactURLsInMostRecentFirstOrder() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeSharedStore().defaults
         let first = URL(string: "https://example.com/projects/first?tab=activity#latest")!
         let second = URL(string: "https://example.com/projects/second")!
 
@@ -21,8 +20,7 @@ final class RecentURLsManagerTests: XCTestCase {
 
     @MainActor
     func testAddingExistingURLMovesItToFrontWithoutDuplicatingIt() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeSharedStore().defaults
         let first = URL(string: "https://example.com/first")!
         let second = URL(string: "https://example.com/second")!
 
@@ -36,8 +34,7 @@ final class RecentURLsManagerTests: XCTestCase {
 
     @MainActor
     func testHistoryKeepsOnlyTenMostRecentURLsInOrder() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeSharedStore().defaults
         let urls = (0..<12).map { URL(string: "https://example.com/link/\($0)")! }
 
         let manager = RecentURLsManager(sharedDefaults: defaults)
@@ -50,8 +47,7 @@ final class RecentURLsManagerTests: XCTestCase {
 
     @MainActor
     func testClearRemovesInMemoryAndPersistedHistory() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeSharedStore().defaults
         let url = URL(string: "https://example.com/path")!
         let manager = RecentURLsManager(sharedDefaults: defaults)
         manager.add(url, retention: .forever, origin: .defaultHandler)
@@ -70,8 +66,7 @@ final class RecentURLsManagerTests: XCTestCase {
 
     @MainActor
     func testAuthenticationSessionURLIsNeverStored() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeSharedStore().defaults
         defaults.set(
             1,
             forKey: SharedRoutingStore.Keys.linkHistoryPrivacyVersion)
@@ -89,8 +84,7 @@ final class RecentURLsManagerTests: XCTestCase {
 
     @MainActor
     func testLegacyHistoryIsClearedOnceForPrivacy() {
-        let (defaults, suiteName) = makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeSharedStore().defaults
         let legacyURL = URL(string:
             "https://login.example.com/authorize?state=legacy-secret")!
         defaults.set(
@@ -124,12 +118,5 @@ final class RecentURLsManagerTests: XCTestCase {
         XCTAssertEqual(entry.title, "example.com:8443/projects/alpha")
         XCTAssertEqual(entry.url, url)
         XCTAssertEqual(entry.url.absoluteString, url.absoluteString)
-    }
-
-    private func makeIsolatedDefaults() -> (UserDefaults, String) {
-        let suiteName = "RecentURLsManagerTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        return (defaults, suiteName)
     }
 }

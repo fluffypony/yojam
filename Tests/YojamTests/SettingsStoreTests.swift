@@ -6,7 +6,7 @@ import YojamCore
 final class SettingsStoreTests: IsolatedSettingsTestCase {
     @MainActor
     func testResetUsesInjectedDomainsAndLoginItemAction() {
-        let otherSuite = "org.yojam.tests.unrelated.\(UUID().uuidString)"
+        let otherSuite = suiteDirectory.appendingPathComponent("unrelated").path
         let other = UserDefaults(suiteName: otherSuite)!
         defer { other.removePersistentDomain(forName: otherSuite) }
         other.set("keep", forKey: "sentinel")
