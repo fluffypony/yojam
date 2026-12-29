@@ -333,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// launch, then routes them once subsystems are ready.
     private func enqueueOrHandle(_ request: IncomingLinkRequest) {
         guard authenticationSessionIsActive(for: request),
-              !linksOpenedInFirefox.sendsBack(request) else { return }
+              !linksOpenedInFirefox.takeReturn(request) else { return }
         prepareForExternalRoutingRequest()
 
         guard isFinishedLaunching else {
@@ -1148,7 +1148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let url = Self.launchURL(
             for: url,
             targetBundleId: bundleId ?? Bundle(url: appURL)?.bundleIdentifier)
-        linksOpenedInFirefox.add(url, bundleIdentifier: bundleId)
+
+        // Runs at delivery, because a link can wait until the browser has started.
+        func recorded(_ payload: LaunchPayload) -> LaunchPayload {
+            linksOpenedInFirefox.add(url, in: payload, bundleIdentifier: bundleId)
+            return payload
+        }
 
         // AppleScript-based private window for Safari/Orion
         // Run off-main to avoid beachballing UI (the script has a 0.3s delay).
@@ -1177,17 +1182,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 appendURLIfMissing: appendURLToCustomArguments,
                 usesFinickyArgumentSemantics: usesFinickyArgumentSemantics)
             appLauncher.launch(
-                .arguments(args), appURL: appURL, asNewInstance: openAsNewInstance)
+                recorded(.arguments(args)), appURL: appURL, asNewInstance: openAsNewInstance)
             return
         }
 
         appLauncher.launch(
-            Self.launchPayload(
+            recorded(Self.launchPayload(
                 for: url,
                 profile: profile,
                 bundleId: bundleId,
                 privateWindow: privateWindow,
-                userDataDirectory: userDataDirectory),
+                userDataDirectory: userDataDirectory)),
             appURL: appURL,
             asNewInstance: openAsNewInstance)
     }

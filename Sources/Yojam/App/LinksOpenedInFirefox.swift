@@ -6,20 +6,28 @@ import YojamCore
 /// anyway, so there is nothing left to ask.
 struct LinksOpenedInFirefox {
     private static let window: TimeInterval = 5
-    private var opened: [String: Date] = [:]
+    private var opened: [(address: String, date: Date)] = []
 
-    mutating func add(_ url: URL, bundleIdentifier: String?, at now: Date = Date()) {
+    mutating func add(
+        _ url: URL, in payload: LaunchPayload, bundleIdentifier: String?, at now: Date = Date()
+    ) {
         guard let bundleIdentifier,
               BrowserProfileCatalog.configuration(for: bundleIdentifier)?.engine == .firefox
         else { return }
-        opened = opened.filter { now.timeIntervalSince($0.value) < Self.window }
-        opened[Self.address(url)] = now
+        // A Finicky rule can start the browser without the link.
+        if case .arguments(let arguments) = payload,
+           !arguments.contains(where: { $0.contains(url.absoluteString) }) { return }
+        opened.append((Self.address(url), now))
     }
 
-    func sendsBack(_ request: IncomingLinkRequest, at now: Date = Date()) -> Bool {
-        guard request.metadata["automatic"] != nil,
-              let date = opened[Self.address(request.url)] else { return false }
-        return now.timeIntervalSince(date) < Self.window
+    /// Whether the request is a link on its way back. Each one comes back once.
+    mutating func takeReturn(_ request: IncomingLinkRequest, at now: Date = Date()) -> Bool {
+        opened.removeAll { now.timeIntervalSince($0.date) >= Self.window }
+        guard request.metadata["automatic"] != nil else { return false }
+        let address = Self.address(request.url)
+        guard let index = opened.firstIndex(where: { $0.address == address }) else { return false }
+        opened.remove(at: index)
+        return true
     }
 
     /// Firefox reports `HTTPS://Example.com` as `https://example.com/`.
