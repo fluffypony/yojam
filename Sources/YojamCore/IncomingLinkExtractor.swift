@@ -70,7 +70,7 @@ public enum IncomingLinkExtractor {
         }
         guard contents.count <= maxFileSize else { return nil }
         // INI format: look for `URL=…` line, strip `;` comments
-        for line in contents.split(separator: "\n") {
+        for line in contents.split(whereSeparator: \.isNewline) {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.hasPrefix(";") { continue }
             if trimmed.hasPrefix("URL=") {

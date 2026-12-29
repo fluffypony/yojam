@@ -124,4 +124,16 @@ final class IncomingLinkExtractorTests: XCTestCase {
 
         XCTAssertNil(IncomingLinkExtractor.normalize(weblocPath))
     }
+
+    func testReadsWindowsShortcutWithCRLFLineEndings() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString).url")
+        try "[InternetShortcut]\r\nURL=https://example.com/a\r\n"
+            .write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        XCTAssertEqual(
+            IncomingLinkExtractor.normalize(file)?.absoluteString,
+            "https://example.com/a")
+    }
 }
