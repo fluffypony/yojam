@@ -109,10 +109,9 @@ final class ConfigImportPlanTests: XCTestCase {
         XCTAssertEqual(plan.rules.count, 2)
     }
 
-    func testPlanKeepsRuleWhenExistingRuleHasDifferentEnabledState() {
-        let existing = makeRule(name: "Disabled existing")
-        var disabledExisting = existing
-        disabledExisting.enabled = false
+    func testReimportDoesNotReEnableARuleTheUserDisabled() {
+        var disabled = makeRule(name: "Disabled existing")
+        disabled.enabled = false
         let imported = makeRule(name: "Enabled import")
         let result = ConfigImporter.ImportResult(
             rules: [imported],
@@ -123,14 +122,33 @@ final class ConfigImportPlanTests: XCTestCase {
             results: [result],
             selectedRuleIDs: [imported.id],
             selectedRewriteIDs: [],
-            existingRules: [disabledExisting],
+            existingRules: [disabled],
             existingRewriteRules: [])
 
-        XCTAssertEqual(plan.rules.map(\.id), [imported.id])
-        XCTAssertEqual(plan.duplicateRuleCount, 0)
+        XCTAssertTrue(plan.rules.isEmpty)
+        XCTAssertEqual(plan.duplicateRuleCount, 1)
     }
 
-    func testPlanKeepsRewriteWhenExistingRewriteHasDifferentEnabledState() {
+    func testDisabledSourceRuleDoesNotHideItsEnabledTwin() {
+        var disabled = makeRule(name: "Disabled in the source app")
+        disabled.enabled = false
+        let enabled = makeRule(name: "Enabled in the source app")
+        let result = ConfigImporter.ImportResult(
+            rules: [disabled, enabled],
+            warnings: [],
+            source: .choosy)
+
+        let plan = ConfigImportPlan.make(
+            results: [result],
+            selectedRuleIDs: [disabled.id, enabled.id],
+            selectedRewriteIDs: [],
+            existingRules: [],
+            existingRewriteRules: [])
+
+        XCTAssertEqual(plan.rules.map(\.id), [disabled.id, enabled.id])
+    }
+
+    func testReimportDoesNotReEnableARewriteTheUserDisabled() {
         let existing = URLRewriteRule(
             name: "Disabled existing",
             enabled: false,
@@ -155,8 +173,8 @@ final class ConfigImportPlanTests: XCTestCase {
             existingRules: [],
             existingRewriteRules: [existing])
 
-        XCTAssertEqual(plan.rewriteRules.map(\.id), [imported.id])
-        XCTAssertEqual(plan.duplicateRewriteCount, 0)
+        XCTAssertTrue(plan.rewriteRules.isEmpty)
+        XCTAssertEqual(plan.duplicateRewriteCount, 1)
     }
 
     func testFinickyRouteKeepsExplicitlySelectedRewritePipeline() {

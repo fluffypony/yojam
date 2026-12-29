@@ -38,22 +38,31 @@ struct ConfigImportPlan {
         let selectedRewrites = results
             .flatMap(\.rewriteRules)
             .filter { selectedRewriteIDs.contains($0.id) }
-        var seenRuleKeys = Set(existingRules.map(ruleKey))
+        // An existing item matches whether or not it is enabled, so a second
+        // import cannot bring back one that the user disabled. Within this
+        // import, a disabled entry must not hide an enabled twin.
+        let existingRuleKeys = Set(existingRules.map(ruleKey))
+        var seenRuleKeys = Set<String>()
         var newRules: [Rule] = []
         var duplicateRuleCount = 0
         for rule in selectedRules {
-            if seenRuleKeys.insert(ruleKey(rule)).inserted {
+            let key = ruleKey(rule)
+            if !existingRuleKeys.contains(key),
+               seenRuleKeys.insert("\(rule.enabled)\(key)").inserted {
                 newRules.append(rule)
             } else {
                 duplicateRuleCount += 1
             }
         }
 
-        var seenRewriteKeys = Set(existingRewriteRules.map(rewriteKey))
+        let existingRewriteKeys = Set(existingRewriteRules.map(rewriteKey))
+        var seenRewriteKeys = Set<String>()
         var newRewrites: [URLRewriteRule] = []
         var duplicateRewriteCount = 0
         for rewrite in selectedRewrites {
-            if seenRewriteKeys.insert(rewriteKey(rewrite)).inserted {
+            let key = rewriteKey(rewrite)
+            if !existingRewriteKeys.contains(key),
+               seenRewriteKeys.insert("\(rewrite.enabled)\(key)").inserted {
                 newRewrites.append(rewrite)
             } else {
                 duplicateRewriteCount += 1
@@ -92,7 +101,6 @@ struct ConfigImportPlan {
         let nestedRewrites = rule.rewriteRules.map(nestedRewriteKey).joined(separator: "\u{1e}")
         let machineIDs = (rule.machineScopeIdentifiers ?? []).sorted().joined(separator: "\u{1f}")
         return [
-            String(rule.enabled),
             rule.matchType.rawValue,
             pattern,
             rule.urlNormalization.rawValue,
@@ -117,7 +125,6 @@ struct ConfigImportPlan {
 
     private static func rewriteKey(_ rule: URLRewriteRule) -> String {
         [
-            String(rule.enabled),
             String(rule.isRegex),
             rule.matchPattern,
             rule.replacement,
@@ -136,7 +143,6 @@ struct ConfigImportPlan {
             scope = scopeKey(rule.scope)
         }
         return [
-            String(rule.enabled),
             String(rule.isRegex),
             rule.matchPattern,
             rule.replacement,
