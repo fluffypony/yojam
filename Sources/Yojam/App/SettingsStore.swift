@@ -113,7 +113,7 @@ final class SettingsStore: ObservableObject {
         static let quickStartVisitedTester = "quickStartVisitedTester"
         static let completedImporterOfferVersion = "completedImporterOfferVersion"
         // User-deleted built-in rule UUIDs (distinct from BuiltInRules.removedIds).
-        static let deletedBuiltInRuleIds = "deletedBuiltInRuleIds"
+        static let deletedBuiltInRuleIds = SharedRoutingStore.Keys.deletedBuiltInRuleIds
         // Last-used editor app for the flat-file config (bundle identifier).
         static let configFileEditorBundleId = "configFileEditorBundleId"
         // User-selected location for the live JSON config mirror. App-local:
@@ -455,7 +455,7 @@ final class SettingsStore: ObservableObject {
         self.soundEffectsEnabled = s.object(forKey: Keys.soundEffects) as? Bool ?? false
         self.globalUTMStrippingEnabled = s.bool(forKey: Keys.globalUTMStripping)
         self.utmStripList = s.stringArray(forKey: Keys.utmStripList)
-            ?? UTMStripper.defaultParameters
+            ?? URLTrackerStripper.defaultParameters
         self.pickerLayout = PickerLayout(
             rawValue: s.string(forKey: Keys.pickerLayout) ?? "") ?? .auto
         // Migrate legacy pickerInvertOrder bool defaults to the new direction
@@ -602,48 +602,17 @@ final class SettingsStore: ObservableObject {
     func loadRules() -> [Rule] {
         if let cached = cachedRules { return cached }
         let deletedIds = deletedBuiltInRuleIds()
-        guard let data = sharedDefaults.data(forKey: Keys.rules) else {
-            let initial = BuiltInRules.all.filter { !deletedIds.contains($0.id) }
-            cachedRules = initial
-            return initial
-        }
-        let savedRules: [Rule]
-        do {
-            savedRules = try JSONDecoder().decode([Rule].self, from: data)
-        } catch {
-            YojamLogger.shared.log("Failed to decode rules: \(error.localizedDescription)")
-            cachedRules = BuiltInRules.all.filter { !deletedIds.contains($0.id) }
-            return cachedRules!
-        }
-
-        // Drop built-ins that are tombstoned (either baked-in removedIds or user-deleted).
-        var merged: [Rule] = []
-        var seenIds = Set<UUID>()
-        let canonicalBuiltIns = Dictionary(uniqueKeysWithValues: BuiltInRules.all.map { ($0.id, $0) })
-        for rule in savedRules {
-            if rule.isBuiltIn && BuiltInRules.removedIds.contains(rule.id) { continue }
-            if rule.isBuiltIn && deletedIds.contains(rule.id) { continue }
-            // One-shot fix for built-ins that shipped with the wrong bundle id.
-            // Replace with the current canonical built-in so the rule targets
-            // the right app and gets re-enabled.
-            if rule.isBuiltIn,
-               let badBundleId = BuiltInRules.bundleIdCorrections[rule.id],
-               rule.targetBundleId == badBundleId,
-               let canonical = canonicalBuiltIns[rule.id] {
-                merged.append(canonical)
-                seenIds.insert(rule.id)
-                continue
+        var saved: [Rule]?
+        if let data = sharedDefaults.data(forKey: Keys.rules) {
+            do {
+                saved = try JSONDecoder().decode([Rule].self, from: data)
+            } catch {
+                YojamLogger.shared.log("Failed to decode rules: \(error.localizedDescription)")
             }
-            merged.append(rule)
-            seenIds.insert(rule.id)
         }
-        // Append brand-new built-in rules the user hasn't seen yet and hasn't deleted.
-        for rule in BuiltInRules.all
-            where !seenIds.contains(rule.id) && !deletedIds.contains(rule.id) {
-            merged.append(rule)
-        }
-        cachedRules = merged
-        return merged
+        let rules = BuiltInRules.merged(saved: saved, deletedIds: deletedIds)
+        cachedRules = rules
+        return rules
     }
 
     func saveGlobalRewriteRules(_ rules: [URLRewriteRule]) {
@@ -1025,7 +994,7 @@ final class SettingsStore: ObservableObject {
         self.isFirstLaunch = true
         self.debugLoggingEnabled = false
         self.periodicRescanInterval = 1800
-        self.utmStripList = UTMStripper.defaultParameters
+        self.utmStripList = URLTrackerStripper.defaultParameters
         self.suppressedClipboardDomains = []
         self.pickerLayout = .auto
         self.pickerDirectionOverride = .system
@@ -1215,7 +1184,7 @@ struct SettingsExport: Codable {
         phoneClients = try container.decodeIfPresent([BrowserEntry].self, forKey: .phoneClients) ?? []
         rules = try container.decodeIfPresent([Rule].self, forKey: .rules) ?? []
         globalRewriteRules = try container.decodeIfPresent([URLRewriteRule].self, forKey: .globalRewriteRules) ?? []
-        utmStripList = try container.decodeIfPresent([String].self, forKey: .utmStripList) ?? UTMStripper.defaultParameters
+        utmStripList = try container.decodeIfPresent([String].self, forKey: .utmStripList) ?? URLTrackerStripper.defaultParameters
         suppressedClipboardDomains = try container.decodeIfPresent([String].self, forKey: .suppressedClipboardDomains) ?? []
         pickerLayout = try container.decodeIfPresent(PickerLayout.self, forKey: .pickerLayout) ?? .auto
         // Migrate legacy pickerInvertOrder → pickerDirectionOverride (.rtl if was true).

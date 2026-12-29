@@ -1,3 +1,4 @@
+import CoreServices
 import Foundation
 
 /// Loads a `RoutingConfiguration` snapshot from `SharedRoutingStore` without
@@ -6,7 +7,7 @@ import Foundation
 public enum RoutingSnapshotLoader {
     public static func loadConfiguration(
         from store: SharedRoutingStore,
-        installedBundleIdsOverride: Set<String>? = nil
+        isInstalled: (String) -> Bool = RoutingSnapshotLoader.isInstalled
     ) -> RoutingConfiguration? {
         let defaults = store.defaults
         let decoder = JSONDecoder()
@@ -20,9 +21,13 @@ public enum RoutingSnapshotLoader {
         let phoneClients: [BrowserEntry] =
             (try? decoder.decode([BrowserEntry].self,
                 from: defaults.data(forKey: SharedRoutingStore.Keys.phoneClients) ?? Data())) ?? []
-        let rules: [Rule] =
-            (try? decoder.decode([Rule].self,
-                from: defaults.data(forKey: SharedRoutingStore.Keys.rules) ?? Data())) ?? []
+        let savedRules = defaults.data(forKey: SharedRoutingStore.Keys.rules).flatMap {
+            try? decoder.decode([Rule].self, from: $0)
+        }
+        let deletedRuleIds = Set(
+            (defaults.stringArray(forKey: SharedRoutingStore.Keys.deletedBuiltInRuleIds) ?? [])
+                .compactMap(UUID.init(uuidString:)))
+        let rules = BuiltInRules.merged(saved: savedRules, deletedIds: deletedRuleIds)
         let globalRewrites: [URLRewriteRule] =
             (try? decoder.decode([URLRewriteRule].self,
                 from: defaults.data(forKey: SharedRoutingStore.Keys.globalRewriteRules) ?? Data())) ?? []
@@ -46,7 +51,8 @@ public enum RoutingSnapshotLoader {
             learned = [:]
         }
 
-        let utm = Set((defaults.stringArray(forKey: SharedRoutingStore.Keys.utmStripList) ?? [])
+        let utm = Set((defaults.stringArray(forKey: SharedRoutingStore.Keys.utmStripList)
+            ?? URLTrackerStripper.defaultParameters)
             .map { $0.lowercased() })
         let activation = ActivationMode(rawValue: defaults.string(forKey: SharedRoutingStore.Keys.activationMode) ?? "")
             ?? .always
@@ -71,30 +77,8 @@ public enum RoutingSnapshotLoader {
         let lastUsedEmailIdStr = defaults.string(forKey: SharedRoutingStore.Keys.lastUsedEmailId)
         let lastUsedPhoneIdStr = defaults.string(forKey: SharedRoutingStore.Keys.lastUsedPhoneId)
 
-        // Filter by persisted isInstalled + optional installed override
-        let filterEntry: (BrowserEntry) -> Bool = { entry in
-            guard entry.enabled && entry.isInstalled else { return false }
-            if let override = installedBundleIdsOverride {
-                return override.contains(entry.bundleIdentifier)
-            }
-            return true
-        }
-
-        // Filter rules for installed targets using the persisted set
-        let installedIds: Set<String>
-        if let override = installedBundleIdsOverride {
-            installedIds = override
-        } else if let savedIds = defaults.stringArray(forKey: SharedRoutingStore.Keys.installedBundleIds) {
-            installedIds = Set(savedIds)
-        } else {
-            // No installed-IDs data available; include all rules as-is
-            installedIds = Set(rules.map(\.targetBundleId))
-        }
-
-        let filteredRules = RuleOrdering.enabled(rules).filter { rule in
-            let isPath = rule.targetBundleId.hasPrefix("/")
-            return isPath || installedIds.contains(rule.targetBundleId)
-        }
+        let filterEntry: (BrowserEntry) -> Bool = { $0.enabled && $0.isInstalled }
+        let filteredRules = RuleOrdering.enabled(rules).filter { isInstalled($0.targetBundleId) }
 
         return RoutingConfiguration(
             browsers: browsers.filter(filterEntry),
@@ -116,5 +100,13 @@ public enum RoutingSnapshotLoader {
             shortlinkResolutionMode: shortlinkMode,
             currentMachineIdentifier: store.localMachineIdentifier
         )
+    }
+
+    /// Whether a rule target (bundle identifier or executable path) is on this Mac.
+    public static func isInstalled(_ target: String) -> Bool {
+        if target.hasPrefix("/") {
+            return FileManager.default.isExecutableFile(atPath: target)
+        }
+        return LSCopyApplicationURLsForBundleIdentifier(target as CFString, nil) != nil
     }
 }

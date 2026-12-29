@@ -74,7 +74,7 @@ public final class SharedRoutingStore: ObservableObject, @unchecked Sendable {
         public static let lastUsedBrowserId = "lastUsedBrowserId"
         public static let lastUsedEmailId = "lastUsedEmailId"
         public static let lastUsedPhoneId = "lastUsedPhoneId"
-        public static let installedBundleIds = "installedBundleIds"
+        public static let deletedBuiltInRuleIds = "deletedBuiltInRuleIds"
         public static let localMachineIdentifier = "localMachineIdentifier"
         public static let localMachineName = "localMachineName"
     }

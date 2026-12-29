@@ -6,16 +6,6 @@ import YojamCore
 final class UTMStripper {
     private let settingsStore: SettingsStore
 
-    nonisolated static let defaultParameters: [String] = [
-        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
-        "utm_cid", "utm_reader", "utm_name", "utm_social", "utm_social-type",
-        "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid",
-        "msclkid", "twclkid", "li_fat_id",
-        "mc_cid", "mc_eid", "_hsenc", "_hsmi", "hsCtaTracking",
-        "oly_enc_id", "oly_anon_id", "__s", "vero_id",
-        "ref", "ref_", "referrer", "source"
-    ]
-
     // §35: Cache the strip set to avoid rebuilding on every URL
     private var cachedStripSet: Set<String>?
     private var cancellable: AnyCancellable?

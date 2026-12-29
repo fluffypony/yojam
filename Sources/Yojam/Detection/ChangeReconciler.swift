@@ -169,10 +169,6 @@ final class ChangeReconciler {
                             self.browserManager.handleAppRemoved(bundleId: bundleId)
                         }
                     }
-                    // Re-persist after deferred resolution
-                    let allInstalled = Array(self.knownBundleIds)
-                    SharedRoutingStore().defaults.set(allInstalled,
-                        forKey: SharedRoutingStore.Keys.installedBundleIds)
                 }
             }
         }
@@ -197,11 +193,6 @@ final class ChangeReconciler {
             browserManager.emailClients.filter(\.isInstalled).map(\.bundleIdentifier))
         knownPhoneIds = Set(
             browserManager.phoneClients.filter(\.isInstalled).map(\.bundleIdentifier))
-
-        // Persist installed bundle IDs for CLI/native-host preview filtering
-        let allInstalled = Array(knownBundleIds)
-        SharedRoutingStore().defaults.set(allInstalled,
-            forKey: SharedRoutingStore.Keys.installedBundleIds)
     }
 
     func appDiscovered(bundleId: String, appURL: URL) {

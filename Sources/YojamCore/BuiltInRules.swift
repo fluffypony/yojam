@@ -1,9 +1,8 @@
 import Foundation
-import YojamCore
 
-enum BuiltInRules {
+public enum BuiltInRules {
     // UUIDs of removed built-in rules, used by loadRules() to drop stale saved copies
-    static let removedIds: Set<UUID> = [
+    public static let removedIds: Set<UUID> = [
         UUID(uuidString: "550e8400-e29b-41d4-a716-44665544000a")!, // Google Maps
         UUID(uuidString: "550e8400-e29b-41d4-a716-446655440019")!, // Google Maps (Short)
         UUID(uuidString: "550e8400-e29b-41d4-a716-446655440014")!, // YouTube
@@ -15,13 +14,13 @@ enum BuiltInRules {
     /// and whose saved targetBundleId equals `from`, replacing it with the
     /// current canonical built-in (which also re-enables it — autoDisable
     /// would have flipped it off because the wrong id wasn't installable).
-    static let bundleIdCorrections: [UUID: String] = [
+    public static let bundleIdCorrections: [UUID: String] = [
         // Linear shipped as "com.linear.Linear" but the actual app's
         // CFBundleIdentifier is "com.linear".
         UUID(uuidString: "550e8400-e29b-41d4-a716-44665544000e")!: "com.linear.Linear",
     ]
 
-    static let all: [Rule] = [
+    public static let all: [Rule] = [
         Rule(id: UUID(uuidString: "550e8400-e29b-41d4-a716-446655440001")!,
              name: "Zoom Meetings", matchType: .urlContains, pattern: "zoom.us/j/",
              targetBundleId: "us.zoom.xos", targetAppName: "Zoom",
@@ -119,4 +118,33 @@ enum BuiltInRules {
              targetBundleId: "com.apple.podcasts", targetAppName: "Podcasts",
              isBuiltIn: true, priority: 125),
     ]
+
+    /// The rules in effect, given what is stored. `saved` is nil when no rules
+    /// were ever saved or they cannot be read.
+    public static func merged(saved: [Rule]?, deletedIds: Set<UUID>) -> [Rule] {
+        let canonical = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        var merged: [Rule] = []
+        var seenIds = Set<UUID>()
+        // Drop built-ins that are tombstoned (either baked-in removedIds or user-deleted).
+        for rule in saved ?? [] {
+            if rule.isBuiltIn && (removedIds.contains(rule.id) || deletedIds.contains(rule.id)) {
+                continue
+            }
+            seenIds.insert(rule.id)
+            // One-shot fix for built-ins that shipped with the wrong bundle id.
+            // Replace with the current canonical built-in so the rule targets
+            // the right app and gets re-enabled.
+            if rule.isBuiltIn,
+               let badBundleId = bundleIdCorrections[rule.id],
+               rule.targetBundleId == badBundleId,
+               let replacement = canonical[rule.id] {
+                merged.append(replacement)
+                continue
+            }
+            merged.append(rule)
+        }
+        // Append brand-new built-in rules the user hasn't seen yet and hasn't deleted.
+        merged += all.filter { !seenIds.contains($0.id) && !deletedIds.contains($0.id) }
+        return merged
+    }
 }

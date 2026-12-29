@@ -1137,7 +1137,7 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
             emailClients: [],
             rules: [rule],
             globalRewriteRules: [],
-            utmStripList: UTMStripper.defaultParameters)
+            utmStripList: URLTrackerStripper.defaultParameters)
 
         try store.importJSON(try JSONEncoder().encode(export))
 

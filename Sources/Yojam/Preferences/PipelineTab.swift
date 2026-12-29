@@ -1645,7 +1645,7 @@ struct TrackerParameterSheet: View {
             Divider().background(Theme.borderSubtle)
             HStack {
                 ThemeButton("Reset to Defaults") {
-                    settingsStore.utmStripList = UTMStripper.defaultParameters
+                    settingsStore.utmStripList = URLTrackerStripper.defaultParameters
                 }
                 Spacer()
                 ThemeButton("Done", isPrimary: true) { onDismiss() }

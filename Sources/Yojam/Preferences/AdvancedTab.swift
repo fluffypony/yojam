@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import YojamCore
 
 struct AdvancedTab: View {
     @ObservedObject var settingsStore: SettingsStore
@@ -157,7 +158,7 @@ struct AdvancedTab: View {
                 HStack {
                     Spacer()
                     ThemeButton("Reset to Defaults") {
-                        settingsStore.utmStripList = UTMStripper.defaultParameters
+                        settingsStore.utmStripList = URLTrackerStripper.defaultParameters
                     }
                 }
             }
