@@ -19,6 +19,7 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
         globalRewriteRules: [URLRewriteRule] = [],
         globalUTMStripping: Bool = false,
         utmParams: Set<String> = [],
+        learnedDomainPreferences: [String: String] = [:],
         currentMachineIdentifier: String? = nil
     ) -> RoutingConfiguration {
         RoutingConfiguration(
@@ -30,7 +31,7 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
             activationMode: activationMode,
             defaultSelectionBehavior: defaultSelection,
             isEnabled: isEnabled,
-            learnedDomainPreferences: [:],
+            learnedDomainPreferences: learnedDomainPreferences,
             lastUsedBrowserId: nil,
             lastUsedEmailClientId: nil,
             lastUsedPhoneClientId: nil,
@@ -866,6 +867,67 @@ final class RoutingServiceDecisionTests: IsolatedRoutingTestCase {
             decideWithoutWorkProfile(ruleProfileId: "Profile 1")
         else { return XCTFail("The rule's own profile decides where to open") }
         XCTAssertEqual(rule?.ruleProfileId, "Profile 1")
+    }
+
+    // MARK: - Links that an app sends out
+
+    private let slackId = "com.tinyspeck.slackmacgap"
+
+    /// The app or browser that a link opens in, or nil for the picker.
+    private func target(
+        of link: String, from sender: String?, origin: IngressOrigin = .defaultHandler,
+        in configuration: RoutingConfiguration
+    ) -> String? {
+        let decision = RoutingService.decide(
+            request: IncomingLinkRequest(
+                url: URL(string: link)!, sourceAppBundleId: sender, origin: origin),
+            configuration: configuration)
+        guard case .openDirect(let entry, _, _, _, _) = decision else { return nil }
+        return entry.bundleIdentifier
+    }
+
+    func testAnAppDoesNotGetItsOwnLinkBack() {
+        let config = makeConfig(browsers: [chrome], rules: BuiltInRules.all)
+        let message = "https://acme.slack.com/archives/C1/p1"
+        let issue = "https://linear.app/acme/issue/A-1"
+
+        XCTAssertEqual(target(of: message, from: "com.apple.mail", in: config), slackId)
+        XCTAssertNil(target(of: message, from: slackId, in: config))
+        XCTAssertEqual(target(of: issue, from: slackId, in: config), "com.linear")
+        XCTAssertNil(target(of: issue, from: "com.linear", in: config))
+    }
+
+    func testALinkThatTheUserSendsToYojamCanOpenInTheSameApp() {
+        let config = makeConfig(browsers: [chrome], rules: BuiltInRules.all)
+        XCTAssertEqual(
+            target(of: "https://acme.slack.com/archives/C1/p1", from: slackId,
+                   origin: .servicesMenu, in: config),
+            slackId)
+    }
+
+    func testABrowserCanTakeItsOwnLinkBack() {
+        let config = makeConfig(browsers: [firefox, chrome], rules: [
+            Rule(name: "Work", matchType: .domain, pattern: "work.example",
+                 targetBundleId: chrome.bundleIdentifier, targetAppName: "Chrome")])
+        XCTAssertEqual(
+            target(of: "https://work.example/", from: chrome.bundleIdentifier, in: config),
+            chrome.bundleIdentifier)
+    }
+
+    func testAnAppInTheBrowserListDoesNotGetItsOwnDeepLinkBack() {
+        let slack = BrowserEntry(bundleIdentifier: slackId, displayName: "Slack")
+        let config = makeConfig(
+            browsers: [chrome, slack],
+            rules: BuiltInRules.all.filter { $0.targetBundleId == slackId },
+            activationMode: .smartFallback,
+            learnedDomainPreferences: ["acme.slack.com": slack.id.uuidString])
+        let message = "https://acme.slack.com/archives/C1/p1"
+        let file = "https://acme.slack.com/files/U1/F1/a.txt"
+
+        for link in [message, file] {
+            XCTAssertEqual(target(of: link, from: "com.apple.mail", in: config), slackId, link)
+            XCTAssertNil(target(of: link, from: slackId, in: config), link)
+        }
     }
 
     // MARK: - RoutingSnapshotLoader

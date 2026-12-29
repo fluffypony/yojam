@@ -128,6 +128,12 @@ public enum RoutingService {
                 appliesToMail($0, configuration: configuration)
             }
         }
+        if isWeb {
+            applicableRules = applicableRules.filter {
+                !wouldReturnToSender($0.targetBundleId, url: processedURL,
+                                     request: request, browsers: configuration.browsers)
+            }
+        }
         if let rule = evaluateRules(applicableRules, url: processedURL,
                                     sourceAppBundleId: request.sourceAppBundleId,
                                     machineIdentifier: configuration.currentMachineIdentifier) {
@@ -239,7 +245,9 @@ public enum RoutingService {
             if let suggestion = configuration.learnedDomainPreferences[domain],
                let entry = configuration.browsers.first(where: {
                    $0.id.uuidString == suggestion
-               }) {
+               }),
+               !wouldReturnToSender(entry.bundleIdentifier, url: processedURL,
+                                    request: request, browsers: configuration.browsers) {
                 var finalURL = applyRewrites(entry.rewriteRules.filter(\.enabled), to: processedURL)
                 if entry.stripUTMParams || configuration.globalUTMStrippingEnabled {
                     finalURL = URLTrackerStripper.strip(finalURL, parameters: configuration.utmStripParameters)
@@ -266,6 +274,22 @@ public enum RoutingService {
             }
             return .openSystemDefault(processedURL)
         }
+    }
+
+    /// An app sends a web link out when it cannot open the link, or when the
+    /// user asks it for a browser. Giving the link back would lead nowhere, or
+    /// round in circles. A browser in the list may take its own link back, for
+    /// example in another profile.
+    private static func wouldReturnToSender(
+        _ targetBundleId: String,
+        url: URL,
+        request: IncomingLinkRequest,
+        browsers: [BrowserEntry]
+    ) -> Bool {
+        guard request.origin == .defaultHandler,
+              request.sourceAppBundleId == targetBundleId else { return false }
+        return DeepLinkTranslator.translates(url, targetBundleId: targetBundleId)
+            || !browsers.contains { $0.bundleIdentifier == targetBundleId }
     }
 
     private static func isFinickyWebOnly(_ rule: Rule) -> Bool {
