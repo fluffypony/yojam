@@ -11,14 +11,11 @@ enum PickerAnimator {
             return
         }
         panel.alphaValue = 0
-        panel.contentView?.layer?.setAffineTransform(
-            CGAffineTransform(scaleX: 0.95, y: 0.95))
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.08
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1.0
-            panel.contentView?.layer?.setAffineTransform(.identity)
         }
     }
 
@@ -36,14 +33,13 @@ enum PickerAnimator {
             { context in
                 context.duration = 0.06
                 context.timingFunction = CAMediaTimingFunction(
-                    name: .easeIn)
+                    name: .easeOut)
                 panel.animator().alphaValue = 0
             },
             completionHandler: {
                 MainActor.assumeIsolated {
                     panel.orderOut(nil)
                     panel.alphaValue = 1.0
-                    panel.contentView?.layer?.setAffineTransform(.identity)
                     completion()
                 }
             })
