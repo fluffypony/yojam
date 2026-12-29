@@ -51,6 +51,19 @@ final class ContainerRoutingTests: XCTestCase {
         }
     }
 
+    /// The extension reads the query with `URLSearchParams`, which turns a
+    /// literal "+" into a space.
+    func testContainerBridgeEncodesPlusInNameAndTarget() throws {
+        let target = URL(string: "https://example.com/c++/x?q=a+b&s=%2B")!
+        let bridge = try XCTUnwrap(
+            AppDelegate.firefoxContainerBridgeURL(container: "C++", target: target))
+        let query = try XCTUnwrap(
+            URLComponents(url: bridge, resolvingAgainstBaseURL: false)?.percentEncodedQuery)
+
+        XCTAssertFalse(query.contains("+"))
+        try assertContainerBridge(bridge, container: "C++", target: target)
+    }
+
     func testContainerRoutingLeavesUnsupportedBrowsersUnchanged() {
         let routed = AppDelegate.containerRoutedURL(
             target: target,

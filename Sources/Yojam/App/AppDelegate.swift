@@ -1117,6 +1117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             URLQueryItem(name: "c", value: container),
             URLQueryItem(name: "u", value: target.absoluteString),
         ]
+        // The extension's URLSearchParams reads a literal "+" as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?
+            .replacingOccurrences(of: "+", with: "%2B")
         return components.url
     }
 
