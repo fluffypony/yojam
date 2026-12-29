@@ -386,6 +386,9 @@ if [ -n "$SPARKLE_BIN" ] && [ -f "$SPARKLE_BIN/generate_appcast" ]; then
   info "Generating appcast"
   mkdir -p "$RELEASES_DIR"
   cp "$DMG_PATH" "$RELEASES_DIR/"
+  # generate_appcast keeps a delta that exists. After a rebuild with the same build
+  # number, that delta would still install the build before it.
+  rm -f "$RELEASES_DIR/Yojam$BUILD_NUMBER-"*.delta
   # --download-url-prefix: enclosures must point at yoj.am/releases/ (where
   # the DMGs/deltas actually live). Without it, generate_appcast infers the
   # prefix from each bundle's SUFeedURL host (yoj.am/) and emits 404 URLs.
