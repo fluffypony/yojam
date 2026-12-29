@@ -84,6 +84,7 @@ public enum RoutingSnapshotLoader {
 
         return RoutingConfiguration(
             browsers: browsers.filter(filterEntry),
+            disabledBrowsers: browsers.filter { !$0.enabled },
             emailClients: emailClients.filter(filterEntry),
             phoneClients: phoneClients.filter(filterEntry),
             rules: filteredRules,

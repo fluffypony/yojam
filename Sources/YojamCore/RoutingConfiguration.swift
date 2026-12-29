@@ -5,6 +5,9 @@ import Foundation
 public struct RoutingConfiguration: Sendable {
     /// Enabled, installed browsers in display order.
     public let browsers: [BrowserEntry]
+    /// Browsers that are switched off. They are not offered, but a rule can
+    /// still name a profile in one.
+    public let disabledBrowsers: [BrowserEntry]
     /// Enabled, installed email clients in display order.
     public let emailClients: [BrowserEntry]
     /// Enabled, installed phone-link clients in display order.
@@ -42,6 +45,7 @@ public struct RoutingConfiguration: Sendable {
 
     public init(
         browsers: [BrowserEntry],
+        disabledBrowsers: [BrowserEntry] = [],
         emailClients: [BrowserEntry],
         phoneClients: [BrowserEntry] = [],
         rules: [Rule],
@@ -61,6 +65,7 @@ public struct RoutingConfiguration: Sendable {
         currentMachineIdentifier: String? = nil
     ) {
         self.browsers = browsers
+        self.disabledBrowsers = disabledBrowsers
         self.emailClients = emailClients
         self.phoneClients = phoneClients
         self.rules = rules

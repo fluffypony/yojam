@@ -58,6 +58,20 @@ final class RoutingSnapshotLoaderTests: IsolatedRoutingTestCase {
         XCTAssertEqual(loaded.targetBrowserEntryId, entry.id)
     }
 
+    func testKeepsBrowsersThatAreSwitchedOffApart() throws {
+        let store = makeSharedStore()
+        let on = BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome")
+        let off = BrowserEntry(
+            bundleIdentifier: "com.google.Chrome", displayName: "Work", enabled: false)
+        store.defaults.set(
+            try JSONEncoder().encode([on, off]), forKey: SharedRoutingStore.Keys.browsers)
+
+        let config = try XCTUnwrap(load(store))
+
+        XCTAssertEqual(config.browsers, [on])
+        XCTAssertEqual(config.disabledBrowsers, [off])
+    }
+
     func testDefaultInstallCheckFindsSystemApps() {
         XCTAssertTrue(RoutingSnapshotLoader.isInstalled("com.apple.Safari"))
         XCTAssertFalse(RoutingSnapshotLoader.isInstalled("org.yojam.tests.no-such-app"))

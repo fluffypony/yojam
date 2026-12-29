@@ -142,13 +142,14 @@ public enum RoutingService {
             processedURL = applyRewrites(rule.rewriteRules.filter(\.enabled), to: processedURL)
             processedURL = normalize(processedURL, as: rule.urlNormalization)
 
-            let matchedEntry = matchedBrowserEntry(for: rule, in: configuration.browsers)
+            let matchedEntry = matchedBrowserEntry(for: rule, in: configuration)
             // The rule names a browser entry that is disabled or gone. Another
             // entry of the same app can be another profile, so ask. A rule
-            // that names its own profile still says where to open.
+            // that names its own profile still says where to open, unless the
+            // other entry has its own data folder with other profiles.
             let namedEntryIsUnavailable = rule.targetBrowserEntryId != nil
-                && rule.ruleProfileId == nil
                 && matchedEntry?.id != rule.targetBrowserEntryId
+                && (rule.ruleProfileId == nil || matchedEntry?.userDataDirectory != nil)
             if !isTel && rule.stripUTMParams {
                 processedURL = URLTrackerStripper.strip(processedURL, parameters: configuration.utmStripParameters)
             } else if !exactFinickyAction,
@@ -423,13 +424,15 @@ public enum RoutingService {
 
     private static func matchedBrowserEntry(
         for rule: Rule,
-        in entries: [BrowserEntry]
+        in configuration: RoutingConfiguration
     ) -> BrowserEntry? {
-        if let targetId = rule.targetBrowserEntryId,
-           let entry = entries.first(where: { $0.id == targetId }) {
-            return entry
+        if let targetId = rule.targetBrowserEntryId {
+            // A switched-off entry still says where the rule's own profile is.
+            let entries = configuration.browsers
+                + (rule.ruleProfileId == nil ? [] : configuration.disabledBrowsers)
+            if let entry = entries.first(where: { $0.id == targetId }) { return entry }
         }
-        return entries.first { $0.bundleIdentifier == rule.targetBundleId }
+        return configuration.browsers.first { $0.bundleIdentifier == rule.targetBundleId }
     }
 
     private static func preselectedRuleTargetIndex(

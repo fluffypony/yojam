@@ -47,6 +47,7 @@ final class RoutingConfigurationBuilder {
 
         return RoutingConfiguration(
             browsers: browserManager.browsers.filter(usable),
+            disabledBrowsers: browserManager.browsers.filter { !$0.enabled },
             emailClients: browserManager.emailClients.filter(usable),
             phoneClients: browserManager.phoneClients.filter(usable),
             rules: rules,
