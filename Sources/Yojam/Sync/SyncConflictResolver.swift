@@ -46,6 +46,7 @@ enum SyncConflictResolver {
         let coalesced = coalesceBrowserIdentityDuplicates(
             Array(merged.values),
             preferredLocalIds: Set(local.map(\.id)),
+            remoteIds: Set(remote.map(\.id)),
             legacyRemoteIds: legacyBrowserIds)
 
         var sorted = coalesced.entries.sorted {
@@ -125,6 +126,7 @@ enum SyncConflictResolver {
     private static func coalesceBrowserIdentityDuplicates(
         _ entries: [BrowserEntry],
         preferredLocalIds: Set<UUID>,
+        remoteIds: Set<UUID>,
         legacyRemoteIds: Set<UUID>
     ) -> (entries: [BrowserEntry], idAliases: [UUID: UUID]) {
         var groups: [String: [BrowserEntry]] = [:]
@@ -134,11 +136,16 @@ enum SyncConflictResolver {
 
         var result: [BrowserEntry] = []
         var aliases: [UUID: UUID] = [:]
-        for group in groups.values {
-            let ordered = group.sorted {
-                if $0.position != $1.position { return $0.position < $1.position }
-                return $0.id.uuidString < $1.id.uuidString
-            }
+        let buckets = groups.values.flatMap { group in
+            duplicateBuckets(
+                in: group.sorted {
+                    if $0.position != $1.position { return $0.position < $1.position }
+                    return $0.id.uuidString < $1.id.uuidString
+                },
+                localIds: preferredLocalIds,
+                remoteIds: remoteIds)
+        }
+        for ordered in buckets {
             guard let canonical = preferredCanonicalBrowserEntry(
                 in: ordered,
                 preferredLocalIds: preferredLocalIds) else {
@@ -165,6 +172,53 @@ enum SyncConflictResolver {
             result.append(winning)
         }
         return (result, aliases)
+    }
+
+    /// Splits entries that launch the same target into the ones that are copies
+    /// of each other. Entries the user made differ in name or behaviour and stay
+    /// apart. A peer's copy has its own ID and may have been renamed or edited,
+    /// so it also pairs with a local entry that the peer does not otherwise hold.
+    private static func duplicateBuckets(
+        in entries: [BrowserEntry],
+        localIds: Set<UUID>,
+        remoteIds: Set<UUID>
+    ) -> [[BrowserEntry]] {
+        var buckets: [[BrowserEntry]] = []
+        func add(_ entry: BrowserEntry, pairingUnmatched: Bool) {
+            if let index = buckets.firstIndex(where: { isSameVariant($0[0], entry) }) {
+                buckets[index].append(entry)
+            } else if pairingUnmatched, let index = buckets.firstIndex(where: { bucket in
+                bucket.allSatisfy { localIds.contains($0.id) && !remoteIds.contains($0.id) }
+            }) {
+                buckets[index].append(entry)
+            } else {
+                buckets.append([entry])
+            }
+        }
+        for entry in entries where localIds.contains(entry.id) {
+            add(entry, pairingUnmatched: false)
+        }
+        // Exact matches first, so that a renamed copy cannot take their place.
+        let peerOnly = entries.filter { !localIds.contains($0.id) }
+        let matching = peerOnly.filter { entry in
+            buckets.contains { isSameVariant($0[0], entry) }
+        }
+        for entry in matching { add(entry, pairingUnmatched: false) }
+        for entry in peerOnly where !matching.contains(where: { $0.id == entry.id }) {
+            add(entry, pairingUnmatched: true)
+        }
+        return buckets
+    }
+
+    private static func isSameVariant(_ lhs: BrowserEntry, _ rhs: BrowserEntry) -> Bool {
+        func behaviour(_ entry: BrowserEntry) -> [[String]] {
+            entry.rewriteRules.map {
+                [$0.matchPattern, $0.replacement, String($0.isRegex), String($0.enabled)]
+            }
+        }
+        return lhs.displayName == rhs.displayName
+            && lhs.stripUTMParams == rhs.stripUTMParams
+            && behaviour(lhs) == behaviour(rhs)
     }
 
     private static func preservingLocalBrowserFields(

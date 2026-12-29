@@ -216,4 +216,42 @@ final class SettingsSyncTests: IsolatedSettingsTestCase {
         XCTAssertEqual(manager.emailClients.map(\.displayName), ["outlook", "mail"])
         XCTAssertEqual(store.loadEmailClients().map(\.position), [0, 1])
     }
+
+    @MainActor
+    func testLaunchKeepsVariantsOfOneBrowser() {
+        let store = makeSettingsStore()
+        store.saveEmailClients([])
+        store.savePhoneClients([])
+        store.saveBrowsers([
+            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome"),
+            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome clean",
+                         position: 1, stripUTMParams: true, source: .manual),
+            // An exact duplicate still goes.
+            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: "Chrome", position: 2)
+        ])
+
+        let manager = BrowserManager(settingsStore: store)
+
+        XCTAssertEqual(manager.browsers.map(\.displayName), ["Chrome", "Chrome clean"])
+    }
+
+    func testSyncPairsARenamedPeerEntryAndKeepsItsExtraVariant() {
+        func chrome(_ name: String, strip: Bool = false, modified: Date? = nil) -> BrowserEntry {
+            BrowserEntry(bundleIdentifier: "com.google.Chrome", displayName: name,
+                         stripUTMParams: strip, lastModifiedAt: modified)
+        }
+        let local = chrome("Chrome")
+
+        // The peer renamed its copy, which has another ID.
+        let renamed = SyncConflictResolver.mergeBrowserLists(
+            local: [local], remote: [chrome("Work", modified: Date())])
+        XCTAssertEqual(renamed.map(\.displayName), ["Work"])
+        XCTAssertEqual(renamed.map(\.id), [local.id])
+
+        // The peer has two variants of the same browser.
+        let variants = SyncConflictResolver.mergeBrowserLists(
+            local: [local], remote: [chrome("Chrome"), chrome("Chrome clean", strip: true)])
+        XCTAssertEqual(Set(variants.map(\.displayName)), ["Chrome", "Chrome clean"])
+        XCTAssertTrue(variants.contains { $0.id == local.id })
+    }
 }
