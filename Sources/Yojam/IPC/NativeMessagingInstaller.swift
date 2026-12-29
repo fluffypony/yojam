@@ -14,12 +14,20 @@ enum NativeMessagingInstaller {
     /// All Chromium-based browser manifest directories + bundle IDs so we can
     /// reconcile manifests with actual installs (no stale files for uninstalled browsers).
     private static let chromiumPaths: [(name: String, relativePath: String, bundleId: String)] = [
-        ("Chrome",   "Google/Chrome/NativeMessagingHosts",                  "com.google.Chrome"),
-        ("Brave",    "BraveSoftware/Brave-Browser/NativeMessagingHosts",    "com.brave.Browser"),
-        ("Edge",     "Microsoft Edge/NativeMessagingHosts",                 "com.microsoft.edgemac"),
-        ("Vivaldi",  "Vivaldi/NativeMessagingHosts",                        "com.vivaldi.Vivaldi"),
-        ("Chromium", "Chromium/NativeMessagingHosts",                       "org.chromium.Chromium"),
-        ("Arc",      "Arc/User Data/NativeMessagingHosts",                  "company.thebrowser.Browser"),
+        ("Chrome",        "Google/Chrome/NativeMessagingHosts",                       "com.google.Chrome"),
+        ("Chrome Beta",   "Google/Chrome Beta/NativeMessagingHosts",                  "com.google.Chrome.beta"),
+        ("Chrome Dev",    "Google/Chrome Dev/NativeMessagingHosts",                   "com.google.Chrome.dev"),
+        ("Chrome Canary", "Google/Chrome Canary/NativeMessagingHosts",                "com.google.Chrome.canary"),
+        ("Brave",         "BraveSoftware/Brave-Browser/NativeMessagingHosts",         "com.brave.Browser"),
+        ("Brave Beta",    "BraveSoftware/Brave-Browser-Beta/NativeMessagingHosts",    "com.brave.Browser.beta"),
+        ("Brave Nightly", "BraveSoftware/Brave-Browser-Nightly/NativeMessagingHosts", "com.brave.Browser.nightly"),
+        ("Edge",          "Microsoft Edge/NativeMessagingHosts",                      "com.microsoft.edgemac"),
+        ("Edge Beta",     "Microsoft Edge Beta/NativeMessagingHosts",                 "com.microsoft.edgemac.Beta"),
+        ("Edge Dev",      "Microsoft Edge Dev/NativeMessagingHosts",                  "com.microsoft.edgemac.Dev"),
+        ("Edge Canary",   "Microsoft Edge Canary/NativeMessagingHosts",               "com.microsoft.edgemac.Canary"),
+        ("Vivaldi",       "Vivaldi/NativeMessagingHosts",                             "com.vivaldi.Vivaldi"),
+        ("Chromium",      "Chromium/NativeMessagingHosts",                            "org.chromium.Chromium"),
+        ("Arc",           "Arc/User Data/NativeMessagingHosts",                       "company.thebrowser.Browser"),
     ]
 
     private static let firefoxPath = "Mozilla/NativeMessagingHosts"

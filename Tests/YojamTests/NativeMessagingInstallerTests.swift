@@ -175,6 +175,28 @@ final class NativeMessagingInstallerTests: IsolatedSettingsTestCase {
     }
 
     @MainActor
+    func testPreReleaseChannelsGetManifestsInTheirOwnDirectories() throws {
+        let channels = [
+            "com.google.Chrome.beta": "Google/Chrome Beta",
+            "com.google.Chrome.dev": "Google/Chrome Dev",
+            "com.google.Chrome.canary": "Google/Chrome Canary",
+            "com.brave.Browser.beta": "BraveSoftware/Brave-Browser-Beta",
+            "com.brave.Browser.nightly": "BraveSoftware/Brave-Browser-Nightly",
+            "com.microsoft.edgemac.Beta": "Microsoft Edge Beta",
+            "com.microsoft.edgemac.Dev": "Microsoft Edge Dev",
+            "com.microsoft.edgemac.Canary": "Microsoft Edge Canary",
+        ]
+        for (bundleId, directory) in channels {
+            let written = try plan(ids: [firstID], browsers: [bundleId]).manifests
+                .filter { $0.contents != nil }
+            XCTAssertEqual(written.map(\.fileURL), [
+                configDirectory.appendingPathComponent(
+                    "Fake Application Support/\(directory)/NativeMessagingHosts/org.yojam.host.json")
+            ], bundleId)
+        }
+    }
+
+    @MainActor
     func testRemovalForgetsRegistrationSoReinstallWritesAgain() throws {
         let store = makeSettingsStore()
         let files = MemoryFiles()
