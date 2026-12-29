@@ -846,6 +846,22 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
             canonicalMirror.rules.first { $0.id == builtInId }).enabled)
     }
 
+    /// Any JSON object decodes, because every key can be missing.
+    @MainActor
+    func testImportRefusesAFileWithoutBrowsersOrRules() throws {
+        let store = makeSettingsStore()
+        store.saveRules([Rule(name: "mine", matchType: .domain, pattern: "a.example",
+                              targetBundleId: "com.example.browser", targetAppName: "Browser")])
+        var export = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: store.exportJSON()) as? [String: Any])
+        export["rules"] = NSNull()
+        for object in [export, ["name": "another app's settings"]] {
+            let data = try JSONSerialization.data(withJSONObject: object)
+            XCTAssertThrowsError(try store.importJSON(data))
+        }
+        XCTAssertTrue(store.loadRules().contains { $0.name == "mine" })
+    }
+
     @MainActor
     func testPortableConfigMirrorSortsDeletedBuiltInRuleIds() throws {
         let store = makeSettingsStore()

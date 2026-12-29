@@ -754,21 +754,21 @@ final class SettingsStore: ObservableObject {
 
     func importJSON(_ data: Data) throws {
         let imported = try JSONDecoder().decode(SettingsExport.self, from: data)
+        // Every export has these. Other JSON decodes too, as empty settings.
+        guard imported.decodedKeys.isSuperset(of: [.version, .browsers, .rules]) else {
+            throw Self.notAnExport
+        }
         try applyImport(imported)
     }
+
+    private static let notAnExport = DecodingError.dataCorrupted(
+        DecodingError.Context(codingPath: [], debugDescription: "Not a Yojam settings export"))
 
     /// `isEdit` says that the file is known to have changed since Yojam last
     /// wrote or read it.
     func importConfigMirrorJSON(_ data: Data, isEdit: Bool = false) throws {
         var imported = try JSONDecoder().decode(SettingsExport.self, from: data)
-        guard imported.isCompleteConfigMirror else {
-            throw DecodingError.dataCorrupted(
-                DecodingError.Context(
-                    codingPath: [],
-                    debugDescription: "Not a Yojam settings export"
-                )
-            )
-        }
+        guard imported.isCompleteConfigMirror else { throw Self.notAnExport }
         // Releases up to 1.2.0 wrote installation dates to the file, and switched
         // a built-in rule off when its app was missing. RuleEngine undoes that for
         // rules without a date. In any other file the user switched the rule off.
