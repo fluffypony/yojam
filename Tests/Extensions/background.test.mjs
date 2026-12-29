@@ -270,6 +270,21 @@ test("a click ends the slow load before it and is routed", async t => {
   ]), [[1, page], [1, other]]);
 });
 
+test("a link that Yojam opened can redirect to another site after a while", async t => {
+  const other = "https://example.org/";
+  assert.deepEqual(await play(t, [
+    [0, 1, "before", page], [0.5, 2, "before", page], [0.6, 1, "committed", page],
+    [6, 2, "error", page], [6, 2, "before", other], [6, 2, "committed", other],
+  ]), [[1, page]]);
+});
+
+test("a link after one that Yojam opened and that brought no page is routed", async t => {
+  const other = "https://example.com/other";
+  assert.deepEqual(await play(t, [
+    [0, 1, "before", page], [0.5, 2, "before", page], [7, 2, "error", page], [15, 2, "before", other],
+  ]), [[1, page], [2, other]]);
+});
+
 test("the hand-over to Yojam does not end the load of the page", async t => {
   assert.deepEqual(await play(t, [
     [0, 1, "before", page], [0.1, 1, "error", "yojam://route?url=x"], [5, 1, "before", page],

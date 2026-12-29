@@ -72,9 +72,9 @@ function takeHandoff(tabId, url) {
 
 // Gecko can report one navigation many times: when the response moves the tab to
 // another process, after a redirect with the new address, when it falls back from
-// HTTPS, and for its error page. A new navigation first ends the one before it with
-// an error. In a tab that loads a link from Yojam, all reports up to the first page
-// are that link.
+// HTTPS, and for its error page. The same error can come before such a report and
+// before a new navigation, so after it only the same address counts. In a tab that
+// loads a link from Yojam, another address is more likely a redirect than a click.
 const LOADING_MS = 300_000; // Gecko waits this long for a server.
 
 function isReportedAgain(tabId, url) {
@@ -96,7 +96,8 @@ async function pageArrived({ frameId, tabId, url }) {
 async function loadFailed({ frameId, tabId, url }) {
   if (frameId !== 0 || !/^https?:/i.test(url)) return;
   await ready;
-  if (!loading[tabId] || loading[tabId].link === "returned") return;
+  if (!loading[tabId]) return;
+  // The next report of the same navigation follows at once.
   loading[tabId] = { ...loading[tabId], failed: true, expires: Date.now() + 1000 };
   saveState();
 }
