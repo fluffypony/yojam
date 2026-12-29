@@ -120,9 +120,14 @@ public enum RoutingService {
         }
 
         // Rule evaluation.
-        let applicableRules = isWeb
+        var applicableRules = isWeb
             ? configuration.rules
             : configuration.rules.filter { !isFinickyWebOnly($0) }
+        if isMailto {
+            applicableRules = applicableRules.filter {
+                appliesToMail($0, configuration: configuration)
+            }
+        }
         if let rule = evaluateRules(applicableRules, url: processedURL,
                                     sourceAppBundleId: request.sourceAppBundleId,
                                     machineIdentifier: configuration.currentMachineIdentifier) {
@@ -251,6 +256,23 @@ public enum RoutingService {
     }
 
     // MARK: - Mailto
+
+    /// Web rules must not capture mail links, whose subject and body can hold
+    /// any URL. A rule applies when it names mail: a mail pattern, an email
+    /// client as its target, or an imported Finicky matcher that covers mail.
+    private static func appliesToMail(
+        _ rule: Rule, configuration: RoutingConfiguration
+    ) -> Bool {
+        if rule.metadata?["importedFrom"] == "finicky" { return true }
+        if rule.matchType != .all,
+           rule.pattern.localizedCaseInsensitiveContains("mailto")
+            || rule.pattern.contains("@") {
+            return true
+        }
+        let target = rule.targetBundleId
+        return configuration.emailClients.contains { $0.bundleIdentifier == target }
+            && !configuration.browsers.contains { $0.bundleIdentifier == target }
+    }
 
     private static func decideMailto(
         _ url: URL,
