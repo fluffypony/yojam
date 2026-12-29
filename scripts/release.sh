@@ -409,7 +409,7 @@ info "Building browser extension packages"
 "$PROJECT_DIR/Extensions/build.sh"
 [ -f "$PROJECT_DIR/Extensions/dist/yojam-chrome.zip" ] \
   || fail "Chrome extension package was not created"
-[ -f "$PROJECT_DIR/Extensions/dist/yojam-firefox.xpi" ] \
+[ -f "$PROJECT_DIR/Extensions/dist/yojam-firefox-unsigned.xpi" ] \
   || fail "Firefox extension package was not created"
 ok "Browser extension packages created"
 
@@ -427,9 +427,11 @@ echo "  │  1. Upload DMG + any *.delta files to     │"
 echo "  │     yoj.am/releases/                      │"
 echo "  │  2. Upload appcast.xml to yoj.am/         │"
 echo "  │  3. Run: brew bump --open-pr yojam       │"
-echo "  │  4. Attach the DMG, Chrome ZIP, and       │"
-echo "  │     Firefox XPI to the GitHub release     │"
-echo "  │  5. Verify: open old version, check for   │"
+echo "  │  4. Run: Extensions/sign-firefox.sh       │"
+echo "  │  5. Attach the DMG, Chrome ZIP and the    │"
+echo "  │     signed yojam-firefox.xpi to the       │"
+echo "  │     GitHub release (not -unsigned)        │"
+echo "  │  6. Verify: open old version, check for   │"
 echo "  │     updates, confirm it finds the new one │"
 echo "  └──────────────────────────────────────────┘"
 echo ""

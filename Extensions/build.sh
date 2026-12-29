@@ -13,10 +13,10 @@ cp -R shared/* dist/chrome/
 cp chrome/manifest.json dist/chrome/
 (cd dist/chrome && zip -r ../yojam-chrome.zip .)
 
-# Firefox
+# Firefox. Only sign-firefox.sh writes yojam-firefox.xpi, the signed release asset.
 cp -R shared/* dist/firefox/
 cp firefox/manifest.json dist/firefox/
-(cd dist/firefox && zip -r ../yojam-firefox.xpi .)
+(cd dist/firefox && zip -r ../yojam-firefox-unsigned.xpi .)
 
-echo "Built dist/yojam-chrome.zip and dist/yojam-firefox.xpi"
+echo "Built dist/yojam-chrome.zip and dist/yojam-firefox-unsigned.xpi"
 echo "Signing and store submission are out of scope for this script."
