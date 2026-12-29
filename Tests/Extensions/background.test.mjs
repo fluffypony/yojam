@@ -6,7 +6,13 @@ let resolveSettings;
 let navigations;
 let sequence = 0;
 
+const useBrowser = userAgent =>
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent } });
+const FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:156.0) Gecko/20100101 Firefox/156.0";
+const ORION = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+
 beforeEach(() => {
+  useBrowser(FIREFOX);
   navigations = [];
   globalThis.browser = { contextualIdentities: { query: async () => [] } };
   const settings = new Promise(resolve => { resolveSettings = resolve; });
@@ -15,7 +21,8 @@ beforeEach(() => {
       onStartup: event(), onInstalled: event(), onMessage: event(),
       sendNativeMessage: async () => ({ ok: true }) },
     storage: { local: { get: () => settings }, onChanged: event() },
-    webNavigation: { onBeforeNavigate: event(), onCommitted: event(), onErrorOccurred: event() },
+    webNavigation: { onBeforeNavigate: event(), onCommitted: event(), onCompleted: event(),
+      onErrorOccurred: event() },
     contextMenus: { onClicked: event(), removeAll: async () => {}, create() {} },
     commands: { onCommand: event() },
     tabs: {
@@ -150,6 +157,7 @@ test("Chromium explicit routing works without navigation or storage permissions"
 });
 
 test("container APIs keep Orion interception without Firefox manifest metadata", async () => {
+  useBrowser(ORION);
   chrome.runtime.getURL = path => `chrome-extension://test/${path}`;
   const navigate = await loadWorker();
   resolveSettings({ alwaysRoute: false });
@@ -160,11 +168,12 @@ test("container APIs keep Orion interception without Firefox manifest metadata",
 
 const route = (navigate, tabId, url = "https://example.com/work") =>
   navigate({ frameId: 0, tabId, url });
+// Like the browser, it hands out copies.
 const storageArea = (data = {}) => ({
   data,
-  get: async key => (key === null ? { ...data } : key in data ? { [key]: data[key] } : {}),
-  set: async values => Object.assign(data, values),
-  remove: async keys => { for (const key of [keys].flat()) delete data[key]; },
+  get: async keys => structuredClone(
+    Object.fromEntries(keys.filter(key => key in data).map(key => [key, data[key]]))),
+  set: async values => { Object.assign(data, structuredClone(values)); },
 });
 
 test("a link Yojam hands back loads in its new tab, once", async () => {
@@ -177,37 +186,113 @@ test("a link Yojam hands back loads in its new tab, once", async () => {
   assert.equal(navigations.length, 2);
 });
 
-// When the response moves the tab to another process, Firefox commits a blank page
-// there and reports the navigation again, however long the server takes.
-test("a navigation that is reported twice is routed once", async t => {
+/** Sends events: [seconds, tab, "before" | "committed" | "completed" | "error", url]. */
+async function play(t, events, restart = async () => {}) {
+  let now = 0;
+  t.mock.method(Date, "now", () => 1_000_000 + now * 1000);
+  await loadWorker();
+  resolveSettings({ alwaysRoute: true });
+  const names = { before: "onBeforeNavigate", committed: "onCommitted", completed: "onCompleted",
+    error: "onErrorOccurred" };
+  for (const [seconds, tabId, name, url] of events) {
+    if (name === "restart") { await restart(); continue; }
+    now = seconds;
+    for (const listener of chrome.webNavigation[names[name]].listeners) {
+      await listener({ frameId: 0, tabId, url });
+    }
+  }
+  return navigations.map(({ id, url }) => [id, new URL(url).searchParams.get("url")]);
+}
+
+// Recorded in Firefox 156. The link is clicked in tab 1, and Yojam opens it in tab 2.
+const page = "https://example.com/work";
+const recordings = {
+  "a slow page that moves the tab to another process": [
+    [0, 1, "before", page], [0.4, 2, "committed", "about:blank"], [0.4, 2, "before", page],
+    [4, 1, "before", page], [4, 1, "committed", page],
+    [4.4, 2, "committed", "about:blank"], [4.4, 2, "before", page], [4.4, 2, "committed", page],
+  ],
+  "a redirect to another process": [
+    [0, 1, "before", "http://slack.com/"], [0.5, 2, "before", "http://slack.com/"],
+    [4, 1, "before", "https://slack.com/"], [4, 1, "committed", "https://slack.com/"],
+    [5, 2, "committed", "about:blank"], [5, 2, "before", "https://slack.com/"],
+    [5, 2, "committed", "https://slack.com/"],
+  ],
+  "a site without HTTPS whose page leads on to another": [
+    [0, 1, "before", "http://neverssl.com/"], [0.5, 2, "before", "http://neverssl.com/"],
+    [4, 2, "error", "http://neverssl.com/"], [4, 2, "committed", "about:blank"],
+    [4, 2, "before", "https://neverssl.com/"], [4, 2, "committed", "https://neverssl.com/"],
+    [4, 2, "error", "https://neverssl.com/"], [4, 2, "before", "http://a.neverssl.com/online"],
+    [7.5, 2, "error", "http://a.neverssl.com/online"], [7.5, 2, "before", "http://a.neverssl.com/online"],
+    [8.5, 2, "before", "http://a.neverssl.com/online/"], [8.5, 2, "committed", "http://a.neverssl.com/online/"],
+  ],
+  "a host that does not exist": [
+    [0, 1, "before", "http://nope.invalid/"], [0.5, 2, "before", "http://nope.invalid/"],
+    [5, 1, "error", "http://nope.invalid/"], [5, 1, "before", "http://nope.invalid/"],
+    [5, 1, "committed", "http://nope.invalid/"], [5, 2, "error", "http://nope.invalid/"],
+    [5, 2, "committed", "about:blank"], [5, 2, "before", "http://nope.invalid/"],
+    [5, 2, "committed", "http://nope.invalid/"],
+  ],
+};
+for (const [name, events] of Object.entries(recordings)) {
+  test(`Yojam gets a link once: ${name}`, async t => {
+    assert.deepEqual(await play(t, events), [[1, events[0][3]]]);
+  });
+}
+
+test("a suspended event page still knows what the tabs load", async t => {
+  chrome.storage.session = storageArea();
+  const [clicked, blank, returned, ...rest] = recordings["a slow page that moves the tab to another process"];
+  const late = rest.map(([seconds, ...event]) => [seconds + 40, ...event]);
+  const restart = async () => {
+    for (const name of Object.keys(chrome.webNavigation)) chrome.webNavigation[name] = event();
+    await loadWorker();
+  };
+  const pause = [0, 0, "restart"];
+  assert.deepEqual(
+    await play(t, [clicked, pause, blank, returned, pause, ...late], restart), [[1, page]]);
+});
+
+for (const end of ["committed", "completed", "error"]) {
+  test(`the same link in the original tab is routed again after ${end}`, async t => {
+    const again = [[0, 1, "before", page], [0.5, 1, end, page], [4, 1, "before", page]];
+    assert.deepEqual(await play(t, again), [[1, page], [1, page]]);
+  });
+}
+
+test("a click ends the slow load before it and is routed", async t => {
+  const other = "https://example.com/other";
+  assert.deepEqual(await play(t, [
+    [0, 1, "before", page], [5, 1, "error", page], [5, 1, "before", other],
+  ]), [[1, page], [1, other]]);
+});
+
+test("the hand-over to Yojam does not end the load of the page", async t => {
+  assert.deepEqual(await play(t, [
+    [0, 1, "before", page], [0.1, 1, "error", "yojam://route?url=x"], [5, 1, "before", page],
+  ]), [[1, page]]);
+});
+
+test("the pause after a link does not grow with every page", async t => {
+  const pages = ["b", "c"].map(name => `https://example.com/${name}`);
+  assert.deepEqual(await play(t, [
+    [0, 1, "before", page], [0, 2, "before", page], [5, 2, "committed", page],
+    [7, 2, "before", pages[0]], [8.5, 2, "committed", pages[0]], [10, 2, "before", pages[1]],
+  ]), [[1, page], [2, pages[1]]]);
+});
+
+test("Orion needs no events about the end of a navigation", async t => {
+  useBrowser(ORION);
   let now = 1_000_000;
   t.mock.method(Date, "now", () => now);
+  chrome.webNavigation = { onBeforeNavigate: event() };
   const navigate = await loadWorker();
   resolveSettings({ alwaysRoute: true });
   await route(navigate, 1);
-  await route(navigate, 2);
-  now += 10_000;
-  for (const tabId of [1, 2]) {
-    chrome.webNavigation.onCommitted.listeners[0]({ frameId: 0, tabId, url: "about:blank" });
-    await route(navigate, tabId);
-  }
-  assert.equal(navigations.length, 1);
+  now += 4_000;
+  await route(navigate, 1);
+  assert.equal(navigations.length, 2);
 });
-
-for (const end of ["onCommitted", "onErrorOccurred"]) {
-  test(`the same link in the original tab is routed again after ${end}`, async t => {
-    let now = 1_000_000;
-    t.mock.method(Date, "now", () => now);
-    const navigate = await loadWorker();
-    resolveSettings({ alwaysRoute: true });
-    await route(navigate, 1);
-    chrome.webNavigation[end].listeners[0](
-      { frameId: 0, tabId: 1, url: "https://example.com/work" });
-    now += 4_000;
-    await route(navigate, 1);
-    assert.equal(navigations.length, 2);
-  });
-}
 
 test("a handed back link is forgotten after a minute", async t => {
   let now = 1_000_000;
@@ -230,13 +315,14 @@ test("a restarted event page still recognises a handed back link", async () => {
   const second = await loadWorker();
   await route(second, 2);
   assert.equal(navigations.length, 1);
-  assert.deepEqual(session.data, {});
+  assert.deepEqual(session.data.handoffs, {});
 });
 
 const bridge = target =>
   `https://yojam-container.invalid/open?c=Work&u=${encodeURIComponent(target)}`;
 
 test("the container bridge opens only web addresses", async () => {
+  useBrowser(ORION);
   const opened = [];
   browser.contextualIdentities.query = async () => [{ cookieStoreId: "firefox-container-2" }];
   browser.tabs = {
@@ -258,7 +344,6 @@ test("the container bridge opens only web addresses", async () => {
 async function loadFirefoxBridge({ siteAccess = true } = {}) {
   const opened = [];
   const access = { granted: siteAccess };
-  browser.runtime = { getBrowserInfo: async () => ({ name: "Firefox" }) };
   browser.contextualIdentities.query = async () => [{ cookieStoreId: "firefox-container-2" }];
   browser.tabs = {
     create: async () => ({ id: 9 }),
@@ -322,8 +407,9 @@ test("storing a handoff drops the expired ones", async t => {
   await route(navigate, 2, "https://example.com/recent");
   now += 31_000;
   await route(navigate, 3, "https://example.com/new");
-  assert.deepEqual(Object.keys(session.data).sort(), ["handoff:https://example.com/new",
-    "handoff:https://example.com/recent", "unrelated"]);
+  assert.deepEqual(Object.keys(session.data.handoffs),
+    ["https://example.com/recent", "https://example.com/new"]);
+  assert.equal(session.data.unrelated, "kept");
 });
 
 test("a full handoff store does not stop routing", async () => {

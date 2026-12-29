@@ -16,6 +16,8 @@ const isSafari =
 const supportsAutomaticRouting = !isSafari &&
   typeof browser !== "undefined" && !!browser.contextualIdentities &&
   !!chrome.webNavigation?.onBeforeNavigate;
+// Firefox and its forks, but not Orion, which has some of the same APIs.
+const isGecko = supportsAutomaticRouting && /Gecko\/\d/.test(navigator.userAgent);
 
 // ---- Always-Route Interception ----
 
@@ -29,10 +31,14 @@ const routedTabs = new Map(); // tabId -> expiry timestamp
 // (RFC 6761) so it never resolves if the extension is absent.
 const CONTAINER_BRIDGE_PREFIX = "https://yojam-container.invalid/open";
 
-const settingsReady = supportsAutomaticRouting
-  ? chrome.storage.local.get("alwaysRoute").then((r) => {
-    alwaysRoute = !!r.alwaysRoute;
-  })
+let handoffs = {}; // URL -> { tabId, expires }
+let loading = {}; // tabId -> { url, link: "routed" | "returned", failed, expires }
+
+const ready = supportsAutomaticRouting
+  ? Promise.all([
+    chrome.storage.local.get("alwaysRoute").then((r) => { alwaysRoute = !!r.alwaysRoute; }),
+    restoreState(),
+  ])
   : Promise.resolve();
 if (supportsAutomaticRouting) {
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -52,50 +58,70 @@ function isRoutedRecently(tabId) {
   return true;
 }
 
-// When the response moves a tab to another process, Firefox commits a blank page
-// there and reports the navigation again. A slow server delays that. Until the
-// tab commits another page or fails, the same URL is the same navigation.
-const PENDING_MS = 60_000;
-const pendingNavigations = new Map(); // tabId -> { url, expires }
-
-function isRepeatedReport({ tabId, url }) {
-  const pending = pendingNavigations.get(tabId);
-  if (pending?.url === url && pending.expires > Date.now()) return true;
-  pendingNavigations.set(tabId, { url, expires: Date.now() + PENDING_MS });
-  return false;
-}
-
 // Links just handed to Yojam. When Yojam sends one back to this browser it
 // arrives in another tab and must load, or it would be routed for ever.
-// storage.session outlives a suspended event page; not every browser has it.
 const HANDOFF_MS = 60_000;
-const memory = new Map();
-const handoffs = chrome.storage?.session ?? {
-  get: async (key) =>
-    key === null ? Object.fromEntries(memory) : { [key]: memory.get(key) },
-  set: async (values) => Object.entries(values).forEach(([k, v]) => memory.set(k, v)),
-  remove: async (keys) => [keys].flat().forEach((key) => memory.delete(key)),
-};
 
-async function takeHandoff(tabId, url) {
-  const key = `handoff:${url}`;
-  const handoff = (await handoffs.get(key))[key];
+function takeHandoff(tabId, url) {
+  const handoff = handoffs[url];
   if (!handoff || handoff.tabId === tabId || handoff.expires < Date.now()) return false;
-  await handoffs.remove(key);
+  delete handoffs[url];
   return true;
 }
 
-// Most links never come back, so each new one clears out the expired.
-async function rememberHandoff(tabId, url) {
-  const now = Date.now();
+// Gecko can report one navigation many times: when the response moves the tab to
+// another process, after a redirect with the new address, when it falls back from
+// HTTPS, and for its error page. A new navigation first ends the one before it with
+// an error. In a tab that loads a link from Yojam, all reports up to the first page
+// are that link.
+const LOADING_MS = 300_000; // Gecko waits this long for a server.
+
+function isReportedAgain(tabId, url) {
+  const last = loading[tabId];
+  return last?.expires > Date.now() &&
+    (last.link === "returned" || !last.failed || last.url === url);
+}
+
+async function pageArrived({ frameId, tabId, url }) {
+  if (frameId !== 0 || url === "about:blank") return;
+  await ready;
+  if (!loading[tabId]) return;
+  // The page of a link can lead on to another address at once.
+  if (loading[tabId].link) routedTabs.set(tabId, Date.now() + 3000);
+  delete loading[tabId];
+  saveState();
+}
+
+async function loadFailed({ frameId, tabId, url }) {
+  if (frameId !== 0 || !/^https?:/i.test(url)) return;
+  await ready;
+  if (!loading[tabId] || loading[tabId].link === "returned") return;
+  loading[tabId] = { ...loading[tabId], failed: true, expires: Date.now() + 1000 };
+  saveState();
+}
+
+// An event page is suspended after 30 s without events. storage.session outlives
+// that, but not every browser has it.
+async function restoreState() {
   try {
-    const stored = await handoffs.get(null);
-    const expired = Object.keys(stored).filter(
-      (key) => key.startsWith("handoff:") && stored[key].expires < now);
-    if (expired.length) await handoffs.remove(expired);
-    await handoffs.set({ [`handoff:${url}`]: { tabId, expires: now + HANDOFF_MS } });
+    const stored = await chrome.storage.session.get(["handoffs", "loading"]);
+    handoffs = { ...stored.handoffs, ...handoffs };
+    loading = { ...stored.loading, ...loading };
+  } catch (_) {
+    /* nothing to restore */
+  }
+}
+
+async function saveState() {
+  const now = Date.now();
+  const current = (entries) =>
+    Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.expires > now));
+  handoffs = current(handoffs);
+  loading = current(loading);
+  try {
+    await chrome.storage.session?.set({ handoffs, loading });
   } catch (e) {
-    console.warn("Yojam could not remember a routed link", e);
+    console.warn("Yojam could not store what the tabs load", e);
   }
 }
 
@@ -105,18 +131,26 @@ function showContainerError(tabId) {
   });
 }
 
-async function routeNavigation(d) {
-  if (d.frameId !== 0 || !/^https?:\/\//i.test(d.url)) return;
-  if (isRepeatedReport(d)) return;
-  await settingsReady;
+async function routeNavigation({ frameId, tabId, url }) {
+  if (frameId !== 0 || !/^https?:\/\//i.test(url)) return;
+  await ready;
   if (!alwaysRoute) return;
-  if (await takeHandoff(d.tabId, d.url)) return;
-  if (isRoutedRecently(d.tabId)) return;
-
-  routedTabs.set(d.tabId, Date.now() + 3000);
-  await rememberHandoff(d.tabId, d.url);
-  const yojamURL = buildYojamURL(d.url, getSourceSentinel());
-  await chrome.tabs.update(d.tabId, { url: yojamURL });
+  const now = Date.now();
+  const again = isGecko && isReportedAgain(tabId, url);
+  let link;
+  if (again) link = loading[tabId].link;
+  else if (takeHandoff(tabId, url)) link = "returned";
+  else if (!isRoutedRecently(tabId)) link = "routed";
+  if (isGecko) loading[tabId] = { url, link, expires: now + LOADING_MS };
+  const route = !again && link === "routed";
+  if (route) {
+    routedTabs.set(tabId, now + 3000);
+    handoffs[url] = { tabId, expires: now + HANDOFF_MS };
+  }
+  saveState();
+  if (!route) return;
+  const yojamURL = buildYojamURL(url, getSourceSentinel());
+  await chrome.tabs.update(tabId, { url: yojamURL });
 }
 
 // One navigation can be reported twice: by a process switch, or by both the
@@ -148,16 +182,12 @@ async function openBridge(d) {
   }
 }
 
-// Only Firefox says which page started a request, so only Firefox can refuse a
+// Only Gecko says which page started a request, so only Gecko can refuse a
 // bridge link from a web page. Orion opens the bridge on navigation instead.
-const isFirefox = supportsAutomaticRouting && browser.runtime?.getBrowserInfo
-  ? browser.runtime.getBrowserInfo().then((info) => info.name === "Firefox")
-  : Promise.resolve(false);
-
-// Firefox reports requests only with site access, which the user can withhold
+// Gecko reports requests only with site access, which the user can withhold
 // or revoke at any time. Without it, the bridge opens on navigation.
 async function checksRequestOrigin() {
-  return (await isFirefox) && browser.permissions.contains({
+  return isGecko && browser.permissions.contains({
     origins: [`${new URL(CONTAINER_BRIDGE_PREFIX).origin}/*`],
   });
 }
@@ -190,10 +220,10 @@ if (supportsAutomaticRouting) {
 
     await routeNavigation(d);
   });
-  for (const end of [chrome.webNavigation.onCommitted, chrome.webNavigation.onErrorOccurred]) {
-    end.addListener((d) => {
-      if (d.frameId === 0 && d.url !== "about:blank") pendingNavigations.delete(d.tabId);
-    });
+  if (isGecko) {
+    chrome.webNavigation.onCommitted.addListener(pageArrived);
+    chrome.webNavigation.onCompleted.addListener(pageArrived); // the only end of a download
+    chrome.webNavigation.onErrorOccurred.addListener(loadFailed);
   }
 
   // Yojam's own launches have no originUrl. A refused link must not stay in
@@ -273,6 +303,8 @@ async function openInContainer(url, containerName) {
     if (typeof tab?.id !== "number") return false;
     containerTabId = tab.id;
     routedTabs.set(containerTabId, Date.now() + 3000);
+    loading[containerTabId] = { url, link: "returned", expires: Date.now() + LOADING_MS };
+    saveState();
     await browser.tabs.update(containerTabId, { url });
     return true;
   } catch (e) {
