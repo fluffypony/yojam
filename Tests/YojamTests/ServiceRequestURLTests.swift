@@ -110,6 +110,18 @@ final class ServiceRequestURLTests: XCTestCase {
         ])
     }
 
+    func testFormattingInsideAnAddressDoesNotCutIt() {
+        let pasteboard = makePasteboard()
+        pasteboard.setString("<b>https://example.com</b>/report", forType: .html)
+        XCTAssertEqual(
+            ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString),
+            ["https://example.com"])
+        pasteboard.setString("https://example.com/report", forType: .string)
+        XCTAssertEqual(
+            ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString),
+            ["https://example.com/report"])
+    }
+
     func testOnlyASelectionWithoutLinkInformationIsBareText() {
         let bare = makePasteboard()
         bare.setString("Read the report", forType: .string)

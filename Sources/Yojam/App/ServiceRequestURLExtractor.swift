@@ -29,10 +29,15 @@ enum ServiceRequestURLExtractor {
             return urls(in: attributed)
         }
         if let html, let document = try? XMLDocument(xmlString: html, options: .documentTidyHTML) {
-            return urls(in: document)
+            // Formatting can cut an address in the page into pieces. The plain
+            // text has it whole, and lacks only the addresses of hyperlinks.
+            let hasLinks = (try? document.nodes(forXPath: linkAddresses))?.isEmpty == false
+            return hasLinks || text == nil ? urls(in: document) : urls(in: text)
         }
         return urls(in: text)
     }
+
+    private static let linkAddresses = "//*[local-name()='a']/@href"
 
     private static func urls(in attributed: NSAttributedString) -> [URL] {
         var result: [URL] = []
@@ -52,9 +57,8 @@ enum ServiceRequestURLExtractor {
     /// Reads the page's own links, then any address in the text around them.
     /// `NSAttributedString` would load the images of the page.
     private static func urls(in document: XMLDocument) -> [URL] {
-        let links = "//*[local-name()='a']/@href"
         let textOutsideLinks = "//text()[not(ancestor::*[local-name()='a'][@href])]"
-        let nodes = (try? document.nodes(forXPath: "\(links) | \(textOutsideLinks)")) ?? []
+        let nodes = (try? document.nodes(forXPath: "\(linkAddresses) | \(textOutsideLinks)")) ?? []
         return nodes.flatMap { node in
             guard node.kind == .attribute else { return urls(in: node.stringValue) }
             return [node.stringValue.flatMap(URL.init(string:))].compactMap { $0 }
