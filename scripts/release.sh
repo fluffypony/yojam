@@ -395,6 +395,9 @@ if [ -n "$SPARKLE_BIN" ] && [ -f "$SPARKLE_BIN/generate_appcast" ]; then
   sparkle_command generate_appcast "$RELEASES_DIR" \
     --download-url-prefix "$DOWNLOAD_URL_PREFIX"
   if [ -f "$RELEASES_DIR/appcast.xml" ]; then
+    # generate_appcast skips an archive that it cannot open, and still succeeds.
+    grep -Fq "url=\"${DOWNLOAD_URL_PREFIX%/}/$DMG_NAME\"" "$RELEASES_DIR/appcast.xml" \
+      || fail "appcast.xml does not offer $DMG_NAME"
     ok "appcast.xml generated at $RELEASES_DIR/appcast.xml"
     ensure_update_signatures "$RELEASES_DIR/appcast.xml" "$RELEASES_DIR" "$DOWNLOAD_URL_PREFIX"
     DELTA_COUNT=$(find "$RELEASES_DIR" -maxdepth 1 -name "*.delta" | wc -l | tr -d ' ')
