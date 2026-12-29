@@ -52,10 +52,6 @@ struct BrowsersTab: View {
             }
         }
         .background(Theme.bgApp)
-        .onDisappear { savePendingDisplayName(for: expandedBrowserId) }
-        .onChange(of: expandedBrowserId) { oldId, _ in
-            savePendingDisplayName(for: oldId)
-        }
     }
 
     // MARK: - Browsers List
@@ -212,13 +208,10 @@ struct BrowsersTab: View {
                                     browserManager.browsers.first(where: { $0.id == browserId })?.displayName ?? ""
                                 },
                                 set: { newValue in
-                                    guard let idx = browserManager.browsers.firstIndex(where: { $0.id == browserId }) else { return }
-                                    browserManager.browsers[idx].displayName = newValue
+                                    guard var entry = browserManager.browsers.first(where: { $0.id == browserId }) else { return }
+                                    entry.displayName = newValue
+                                    browserManager.updateBrowser(entry)
                                 }))
-                            .onSubmit {
-                                guard let entry = browserManager.browsers.first(where: { $0.id == browserId }) else { return }
-                                browserManager.updateBrowser(entry)
-                            }
                     }
 
                     if !profiles.isEmpty {
@@ -575,16 +568,6 @@ struct BrowsersTab: View {
     }
 
     // MARK: - Helpers
-
-    private func savePendingDisplayName(for browserId: UUID?) {
-        guard let browserId,
-              let entry = browserManager.browsers.first(where: { $0.id == browserId }) else { return }
-        let persisted = settingsStore.loadBrowsers()
-        if let saved = persisted.first(where: { $0.id == browserId }),
-           saved.displayName != entry.displayName {
-            browserManager.updateBrowser(entry)
-        }
-    }
 
     private func profileCacheKey(for browser: BrowserEntry) -> String {
         "\(browser.bundleIdentifier)|\(browser.userDataDirectory ?? "")"
