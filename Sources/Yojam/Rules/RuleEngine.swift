@@ -70,6 +70,11 @@ final class RuleEngine: ObservableObject {
 
     func addRule(_ rule: Rule) {
         var r = rule
+        // A new rule of the user's must beat imported and built-in rules. Lower
+        // its priority rather than reindex, so stored rules keep their order.
+        if let first = orderedRules.first(where: { $0.isBuiltIn || Self.isImported($0) }) {
+            r.priority = min(r.priority, first.priority - 1)
+        }
         stampRuleChange(&r, previous: nil)
         rules.append(r)
         save()
@@ -78,7 +83,12 @@ final class RuleEngine: ObservableObject {
     func addImportedRules(_ importedRules: [Rule]) {
         guard !importedRules.isEmpty else { return }
         var ordered = orderedRules
-        let insertionIndex = ordered.firstIndex(where: \.isBuiltIn) ?? ordered.endIndex
+        // After the user's last rule, even one stored behind a built-in, then
+        // ahead of the next built-in.
+        let afterUserRules = ordered.lastIndex { !$0.isBuiltIn && !Self.isImported($0) }
+            .map { $0 + 1 } ?? 0
+        let insertionIndex = ordered[afterUserRules...].firstIndex(where: \.isBuiltIn)
+            ?? ordered.endIndex
         var stampedRules: [Rule] = []
         for rule in importedRules {
             var imported = rule
@@ -89,6 +99,10 @@ final class RuleEngine: ObservableObject {
         reindexPriorities(&ordered)
         rules = ordered
         save()
+    }
+
+    private static func isImported(_ rule: Rule) -> Bool {
+        rule.metadata?["importedFrom"] != nil
     }
 
     func updateRule(_ rule: Rule) {

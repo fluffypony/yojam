@@ -246,6 +246,65 @@ final class RuleEngineTests: IsolatedSettingsTestCase {
     }
 
     @MainActor
+    func testNewAndImportedRulesPreferTheUsersRulesWithoutReorderingStoredOnes() {
+        let store = makeSettingsStore()
+        let originalRules = store.loadRules()
+        defer { store.saveRules(originalRules) }
+        func rule(_ name: String, builtIn: Bool = false, priority: Int = 100,
+                  importedFrom: String? = nil) -> Rule {
+            Rule(
+                name: name, matchType: .all, pattern: "",
+                targetBundleId: "/bin/echo", targetAppName: name,
+                isBuiltIn: builtIn, priority: priority,
+                metadata: importedFrom.map { ["importedFrom": $0] })
+        }
+        let engine = RuleEngine(settingsStore: store)
+        // The order older releases stored: a new rule tied with the first
+        // built-in and sorted right behind it.
+        engine.rules = [
+            rule("Built-in A", builtIn: true),
+            rule("Built-in B", builtIn: true, priority: 101),
+            rule("Older user rule"),
+        ]
+
+        engine.addImportedRules([rule("Imported", importedFrom: "bumpr")])
+
+        XCTAssertEqual(
+            engine.orderedRules.map(\.name),
+            ["Built-in A", "Older user rule", "Imported", "Built-in B"])
+
+        engine.addRule(rule("First new"))
+        engine.addRule(rule("Second new"))
+
+        XCTAssertEqual(
+            engine.orderedRules.map(\.name),
+            ["First new", "Second new", "Built-in A", "Older user rule", "Imported", "Built-in B"])
+    }
+
+    @MainActor
+    func testNewRuleGoesAheadOfImportedRulesAndKeepsALowerPriority() {
+        let store = makeSettingsStore()
+        let originalRules = store.loadRules()
+        defer { store.saveRules(originalRules) }
+        let imported = Rule(
+            name: "Imported", matchType: .all, pattern: "",
+            targetBundleId: "/bin/echo", targetAppName: "Imported",
+            priority: 10, metadata: ["importedFrom": "choosy"])
+        let engine = RuleEngine(settingsStore: store)
+        engine.rules = [imported]
+
+        engine.addRule(Rule(
+            name: "New", matchType: .all, pattern: "",
+            targetBundleId: "/bin/echo", targetAppName: "New"))
+        engine.addRule(Rule(
+            name: "Explicit", matchType: .all, pattern: "",
+            targetBundleId: "/bin/echo", targetAppName: "Explicit", priority: 1))
+
+        XCTAssertEqual(engine.orderedRules.map(\.name), ["Explicit", "New", "Imported"])
+        XCTAssertEqual(engine.orderedRules.map(\.priority), [1, 9, 10])
+    }
+
+    @MainActor
     func testDuplicateRulePreservesURLNormalizationAndSourceApps() throws {
         let store = makeSettingsStore()
         let originalRules = store.loadRules()
