@@ -140,19 +140,7 @@ struct AdvancedTab: View {
                 Text("URL parameters that get stripped when tracker removal is on. One per line.")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textSecondary)
-                TextEditor(
-                    text: Binding(
-                        get: {
-                            settingsStore.utmStripList.joined(separator: "\n")
-                        },
-                        set: {
-                            settingsStore.utmStripList = $0
-                                .components(separatedBy: .newlines)
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-                        }
-                    )
-                )
+                LineListEditor(lines: $settingsStore.utmStripList)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundColor(Theme.textPrimary)
                 .scrollContentBackground(.hidden)
@@ -184,19 +172,7 @@ struct AdvancedTab: View {
                 Text("Domains to skip when clipboard monitoring is on. URLs from these won't trigger the notification.")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textSecondary)
-                TextEditor(
-                    text: Binding(
-                        get: {
-                            settingsStore.suppressedClipboardDomains.joined(separator: "\n")
-                        },
-                        set: {
-                            settingsStore.suppressedClipboardDomains = $0
-                                .components(separatedBy: .newlines)
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-                        }
-                    )
-                )
+                LineListEditor(lines: $settingsStore.suppressedClipboardDomains)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundColor(Theme.textPrimary)
                 .scrollContentBackground(.hidden)

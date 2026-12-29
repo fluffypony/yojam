@@ -1626,19 +1626,7 @@ struct TrackerParameterSheet: View {
                     .font(.system(size: 11))
                     .foregroundColor(Theme.textSecondary)
 
-                TextEditor(
-                    text: Binding(
-                        get: {
-                            settingsStore.utmStripList.joined(separator: "\n")
-                        },
-                        set: {
-                            settingsStore.utmStripList = $0
-                                .components(separatedBy: .newlines)
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-                        }
-                    )
-                )
+                LineListEditor(lines: $settingsStore.utmStripList)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundColor(Theme.textPrimary)
                 .scrollContentBackground(.hidden)
