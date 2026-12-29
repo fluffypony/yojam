@@ -183,8 +183,8 @@ struct PreferencesView: View {
     @ObservedObject var settingsStore: SettingsStore
     @ObservedObject var browserManager: BrowserManager
     @ObservedObject var ruleEngine: RuleEngine
-    @ObservedObject var rewriteManager: URLRewriter
     let routingSuggestionEngine: RoutingSuggestionEngine
+    let routingConfigurationBuilder: RoutingConfigurationBuilder
     @ObservedObject var updateCenter: UpdateCenter
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -469,8 +469,8 @@ struct PreferencesView: View {
             PipelineTab(
                 settingsStore: settingsStore,
                 ruleEngine: ruleEngine,
-                rewriteManager: rewriteManager,
                 browserManager: browserManager,
+                routingConfigurationBuilder: routingConfigurationBuilder,
                 scrollToSection: $scrollToSection)
         case .integrations:
             IntegrationsTab(

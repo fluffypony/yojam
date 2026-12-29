@@ -6,8 +6,8 @@ import YojamCore
 struct PipelineTab: View {
     @ObservedObject var settingsStore: SettingsStore
     @ObservedObject var ruleEngine: RuleEngine
-    @ObservedObject var rewriteManager: URLRewriter
     @ObservedObject var browserManager: BrowserManager
+    let routingConfigurationBuilder: RoutingConfigurationBuilder
     @Binding var scrollToSection: String?
 
     @State private var testURL = ""
@@ -523,67 +523,12 @@ struct PipelineTab: View {
 
     private func runTest() {
         URLTesterTip.hasTestedURL = true
-        var input = testURL
-        // B-URLTESTER: Don't blindly prepend https:// for mailto/tel/file schemes
-        if !input.contains("://") && !input.hasPrefix("mailto:")
-            && !input.hasPrefix("tel:") && !input.hasPrefix("file:") {
-            input = "https://" + input
-        }
-        guard let url = URL(string: input) else {
-            testPipeline = [PipelineNode(label: "Invalid URL", isActive: false, isFinal: false)]
-            testSummary = nil
-            return
-        }
-
-        var nodes: [PipelineNode] = []
-        nodes.append(PipelineNode(label: "Input URL"))
-        nodes.append(.arrow)
-
-        var processedURL = url
-
-        let rewritten = rewriteManager.applyGlobalRewrites(to: processedURL)
-        if rewritten.absoluteString != processedURL.absoluteString {
-            nodes.append(PipelineNode(label: "Rewrite", icon: "arrow.2.squarepath", isActive: true))
-            nodes.append(.arrow)
-            processedURL = rewritten
-        }
-
-        var didStrip = false
-        if settingsStore.globalUTMStrippingEnabled {
-            let stripped = UTMStripper(settingsStore: settingsStore).strip(processedURL)
-            didStrip = stripped.absoluteString != processedURL.absoluteString
-            nodes.append(PipelineNode(label: "Strip Trackers", icon: "xmark.rectangle", isActive: didStrip))
-            nodes.append(.arrow)
-            processedURL = stripped
-        }
-
-        let sourceApp = resolveSourceAppInput(testSourceApp)
-        if let match = ruleEngine.evaluate(processedURL, sourceAppBundleId: sourceApp) {
-            let host = processedURL.host ?? ""
-            let result = RuleMatcher.evaluate(url: processedURL, against: match, sourceApp: sourceApp)
-            nodes.append(PipelineNode(label: "Match: \(host)", icon: "globe", isActive: true))
-            nodes.append(.arrow)
-            // Some apps only navigate when handed their own URL scheme.
-            let launchURL = DeepLinkTranslator.translate(
-                processedURL, targetBundleId: match.targetBundleId)
-            var deepLinkNote = ""
-            if launchURL != processedURL {
-                nodes.append(PipelineNode(label: "App link", icon: "link", isActive: true))
-                nodes.append(.arrow)
-                deepLinkNote = " \(match.targetAppName) receives it as \(launchURL.absoluteString)."
-            }
-            nodes.append(PipelineNode(label: "Open in: \(match.targetAppName)", isFinal: true))
-            let strippedNote = didStrip ? " after tracker stripping" : ""
-            let ruleInfo = "\(match.name) via \(match.matchType.displayName)"
-            testSummary = "This link would open in \(match.targetAppName)\(strippedNote). Matched rule: \(ruleInfo). \(result.explanation)\(deepLinkNote)"
-        } else {
-            nodes.append(PipelineNode(label: "No match", icon: "questionmark.circle"))
-            nodes.append(.arrow)
-            nodes.append(PipelineNode(label: "Show picker", isFinal: true))
-            testSummary = "No rule matched \u{2014} Yojam would show the picker."
-        }
-
-        testPipeline = nodes
+        let result = URLTesterResult.run(
+            input: testURL,
+            sourceAppBundleId: resolveSourceAppInput(testSourceApp),
+            configuration: routingConfigurationBuilder.build())
+        testPipeline = result.nodes
+        testSummary = result.summary
     }
 
     private func chooseTesterSourceApp() {
@@ -710,20 +655,6 @@ struct PipelineTab: View {
                 errorMessage = "Export failed: \(error.localizedDescription)"
             }
         }
-    }
-}
-
-// MARK: - Pipeline Node Model
-
-struct PipelineNode {
-    let label: String
-    var icon: String? = nil
-    var isActive: Bool = false
-    var isFinal: Bool = false
-    var isArrow: Bool = false
-
-    static var arrow: PipelineNode {
-        PipelineNode(label: "", isArrow: true)
     }
 }
 

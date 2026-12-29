@@ -39,8 +39,8 @@ struct YojamApp: App {
                 settingsStore: appDelegate.settingsStore,
                 browserManager: appDelegate.browserManager,
                 ruleEngine: appDelegate.ruleEngine,
-                rewriteManager: appDelegate.urlRewriter,
                 routingSuggestionEngine: appDelegate.routingSuggestionEngine,
+                routingConfigurationBuilder: appDelegate.routingConfigurationBuilder,
                 updateCenter: appDelegate.updateCenter
             )
         }

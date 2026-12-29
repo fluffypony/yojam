@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let utmStripper: UTMStripper
     let recentURLsManager = RecentURLsManager()
     let routingSuggestionEngine: RoutingSuggestionEngine
+    let routingConfigurationBuilder: RoutingConfigurationBuilder
 
     // MARK: - Auto Update (Sparkle)
     let updateCenter = UpdateCenter()
@@ -68,6 +69,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         routingSuggestionEngine = RoutingSuggestionEngine {
             store.configMirrorDataDidChange.send()
         }
+        routingConfigurationBuilder = RoutingConfigurationBuilder(
+            settingsStore: store,
+            browserManager: browserManager,
+            ruleEngine: ruleEngine,
+            routingSuggestionEngine: routingSuggestionEngine)
         super.init()
     }
 
@@ -402,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Calls `RoutingService.decide()` from YojamCore and executes the result.
     private func handleIncomingRequest(_ request: IncomingLinkRequest) {
         guard authenticationSessionIsActive(for: request) else { return }
-        let config = buildRoutingConfiguration()
+        let config = routingConfigurationBuilder.build()
         let decision = RoutingService.decide(request: request, configuration: config)
         executeRouteDecision(decision, request: request)
     }
@@ -414,49 +420,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pendingFirstLaunchPreferencesWorkItem?.cancel()
         pendingFirstLaunchPreferencesWorkItem = nil
         closeAutoOpenedPreferencesWindow(retryCount: 4)
-    }
-
-    /// Snapshot the current routing state for RoutingService.
-    private func buildRoutingConfiguration() -> RoutingConfiguration {
-        let browsers = browserManager.browsers.filter {
-            $0.enabled && appURL(for: $0.bundleIdentifier) != nil
-        }
-        let emailClients = browserManager.emailClients.filter {
-            $0.enabled && appURL(for: $0.bundleIdentifier) != nil
-        }
-        let phoneClients = browserManager.phoneClients.filter {
-            $0.enabled && appURL(for: $0.bundleIdentifier) != nil
-        }
-        let rules = RuleOrdering.enabled(ruleEngine.rules).filter { rule in
-            // Pre-filter for installed targets (RoutingService has no NSWorkspace)
-            let isPath = rule.targetBundleId.hasPrefix("/")
-            return isPath
-                ? FileManager.default.isExecutableFile(atPath: rule.targetBundleId)
-                : (NSWorkspace.shared.urlForApplication(
-                    withBundleIdentifier: rule.targetBundleId) != nil)
-        }
-        let globalRules = settingsStore.loadGlobalRewriteRules().filter {
-            $0.enabled && $0.scope == .global
-        }
-        let utmParams = Set(settingsStore.utmStripList.map { $0.lowercased() })
-
-        return RoutingConfiguration(
-            browsers: browsers,
-            emailClients: emailClients,
-            phoneClients: phoneClients,
-            rules: rules,
-            globalRewriteRules: globalRules,
-            utmStripParameters: utmParams,
-            globalUTMStrippingEnabled: settingsStore.globalUTMStrippingEnabled,
-            activationMode: settingsStore.activationMode,
-            defaultSelectionBehavior: settingsStore.defaultSelectionBehavior,
-            isEnabled: settingsStore.isEnabled,
-            learnedDomainPreferences: routingSuggestionEngine.allSuggestions(),
-            lastUsedBrowserId: browserManager.lastUsedId(isEmail: false),
-            lastUsedEmailClientId: browserManager.lastUsedId(isEmail: true),
-            lastUsedPhoneClientId: browserManager.lastUsedPhoneId(),
-            currentMachineIdentifier: settingsStore.sharedStore.localMachineIdentifier
-        )
     }
 
     /// Execute a RouteDecision from RoutingService via app-only executors.

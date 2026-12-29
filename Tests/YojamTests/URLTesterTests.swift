@@ -1,0 +1,115 @@
+import XCTest
+@testable import Yojam
+import YojamCore
+
+final class URLTesterTests: XCTestCase {
+    private let work = BrowserEntry(bundleIdentifier: "com.example.work", displayName: "Work")
+    private let personal = BrowserEntry(bundleIdentifier: "com.example.personal", displayName: "Personal")
+
+    private func configuration(
+        activation: ActivationMode = .always,
+        rules: [Rule] = [],
+        rewrites: [URLRewriteRule] = [],
+        strip: Bool = false,
+        isEnabled: Bool = true,
+        learned: [String: String] = [:]
+    ) -> RoutingConfiguration {
+        RoutingConfiguration(
+            browsers: [work, personal], emailClients: [], rules: rules,
+            globalRewriteRules: rewrites, utmStripParameters: ["utm_source"],
+            globalUTMStrippingEnabled: strip, activationMode: activation,
+            defaultSelectionBehavior: .alwaysFirst, isEnabled: isEnabled,
+            learnedDomainPreferences: learned,
+            lastUsedBrowserId: nil, lastUsedEmailClientId: nil)
+    }
+
+    private func finalStep(_ result: URLTesterResult) -> String? {
+        result.steps.last?.label
+    }
+
+    func testHoldShiftWithoutARuleOpensTheFirstBrowserNotThePicker() {
+        let result = URLTesterResult.run(
+            input: "github.com", sourceAppBundleId: nil,
+            configuration: configuration(activation: .holdShift))
+
+        XCTAssertEqual(finalStep(result), "Open in: Work")
+    }
+
+    func testSmartFallbackOpensTheLearnedBrowser() {
+        let result = URLTesterResult.run(
+            input: "github.com", sourceAppBundleId: nil,
+            configuration: configuration(
+                activation: .smartFallback, learned: ["github.com": personal.id.uuidString]))
+
+        XCTAssertEqual(finalStep(result), "Open in: Personal")
+    }
+
+    func testPausedYojamDoesNotApplyRules() {
+        let rule = Rule(
+            name: "GitHub", matchType: .domain, pattern: "github.com",
+            targetBundleId: personal.bundleIdentifier, targetAppName: "Personal")
+        let result = URLTesterResult.run(
+            input: "github.com", sourceAppBundleId: nil,
+            configuration: configuration(rules: [rule], isEnabled: false))
+
+        XCTAssertEqual(finalStep(result), "Open in: Work")
+    }
+
+    func testRuleStrippingAndGlobalRewriteShowInTheStepsAndSummary() {
+        let rewrite = URLRewriteRule(
+            name: "old", matchPattern: "reddit.com", replacement: "old.reddit.com",
+            isRegex: false, scope: .global)
+        let rule = Rule(
+            name: "Reddit", matchType: .domain, pattern: "old.reddit.com",
+            targetBundleId: personal.bundleIdentifier, targetAppName: "Personal",
+            stripUTMParams: true)
+        let result = URLTesterResult.run(
+            input: "https://reddit.com/r/swift?utm_source=a", sourceAppBundleId: nil,
+            configuration: configuration(rules: [rule], rewrites: [rewrite]))
+
+        XCTAssertEqual(
+            result.steps.map(\.label),
+            ["Input URL", "Rewrite", "Match: old.reddit.com", "Clean URL", "Open in: Personal"])
+        XCTAssertTrue(result.summary?.contains("https://old.reddit.com/r/swift.") == true)
+    }
+
+    func testPhoneLinksIgnoreWebRules() {
+        let rule = Rule(
+            name: "All", matchType: .all, pattern: "",
+            targetBundleId: personal.bundleIdentifier, targetAppName: "Personal")
+        let result = URLTesterResult.run(
+            input: "tel:+15551234567", sourceAppBundleId: nil,
+            configuration: configuration(rules: [rule]))
+
+        XCTAssertEqual(finalStep(result), "System phone app")
+    }
+}
+
+@MainActor
+final class RoutingConfigurationBuilderTests: IsolatedSettingsTestCase {
+    func testBuildKeepsOnlyEnabledInstalledTargets() {
+        let store = makeSettingsStore()
+        let browsers = BrowserManager(settingsStore: store)
+        browsers.browsers = [
+            BrowserEntry(bundleIdentifier: "installed", displayName: "A"),
+            BrowserEntry(bundleIdentifier: "installed", displayName: "B", enabled: false),
+            BrowserEntry(bundleIdentifier: "missing", displayName: "C"),
+        ]
+        let rules = RuleEngine(settingsStore: store)
+        rules.rules = [
+            Rule(name: "keep", matchType: .all, pattern: "",
+                 targetBundleId: "installed", targetAppName: "A"),
+            Rule(name: "drop", matchType: .all, pattern: "",
+                 targetBundleId: "missing", targetAppName: "C"),
+        ]
+        let builder = RoutingConfigurationBuilder(
+            settingsStore: store, browserManager: browsers, ruleEngine: rules,
+            routingSuggestionEngine: makeRoutingSuggestionEngine(),
+            isInstalled: { $0 == "installed" })
+
+        let configuration = builder.build()
+
+        XCTAssertEqual(configuration.browsers.map(\.displayName), ["A"])
+        XCTAssertEqual(configuration.rules.map(\.name), ["keep"])
+    }
+}
