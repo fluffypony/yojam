@@ -774,7 +774,10 @@ final class SettingsStore: ObservableObject {
         let file = try JSONDecoder().decode(SettingsExport.self, from: data)
         guard file.isCompleteConfigMirror else { throw Self.notAnExport }
         var imported = file
-        imported.rules = imported.rules.map(BuiltInRules.current)
+        let sourceApps = ICloudSourceAppCompatibility(rules: loadRules())
+        imported.rules = imported.rules.map {
+            sourceApps.restoring(BuiltInRules.current($0), local: nil)
+        }
         imported.globalRewriteRules = imported.globalRewriteRules.map(BuiltInRewriteRules.current)
         // Releases up to 1.2.0 wrote version 5 with installation dates, and switched
         // a built-in rule off when its app was missing. In any other file the user

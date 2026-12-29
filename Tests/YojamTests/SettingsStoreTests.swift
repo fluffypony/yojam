@@ -923,6 +923,28 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
         XCTAssertEqual(store.loadGlobalRewriteRules(), BuiltInRewriteRules.all)
     }
 
+    /// Releases before 1.3 know one source app for each rule, and write a
+    /// placeholder for a list.
+    @MainActor
+    func testARuleKeepsItsSourceAppsWhenAnOlderReleaseWritesTheConfigFile() throws {
+        let store = makeSettingsStore()
+        let rule = Rule(
+            name: "work", matchType: .all, pattern: "",
+            targetBundleId: "com.example.browser", targetAppName: "Browser",
+            sourceApps: ["com.example.mail", "com.example.chat"].map { RuleSourceApp(bundleId: $0) })
+        store.saveRules([rule])
+        var file = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: store.exportConfigMirrorJSON()) as? [String: Any])
+        file["rules"] = try XCTUnwrap(file["rules"] as? [[String: Any]]).map {
+            $0.filter { $0.key != "sourceApps" }
+        }
+
+        try store.importConfigMirrorJSON(
+            JSONSerialization.data(withJSONObject: file), isEdit: true)
+
+        XCTAssertEqual(store.loadRules().first { $0.id == rule.id }, rule)
+    }
+
     @MainActor
     func testPortableConfigMirrorSortsDeletedBuiltInRuleIds() throws {
         let store = makeSettingsStore()
