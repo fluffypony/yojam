@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let recentURLsManager = RecentURLsManager()
     let routingSuggestionEngine: RoutingSuggestionEngine
     let routingConfigurationBuilder: RoutingConfigurationBuilder
+    private let appLauncher = AppLauncher()
 
     // MARK: - Auto Update (Sparkle)
     let updateCenter = UpdateCenter()
@@ -1070,27 +1071,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if privateWindow, let bundleId,
            ProfileLaunchHelper.appleScriptPrivateWindowApps.contains(bundleId),
            let appName = ProfileLaunchHelper.appName(forBundleId: bundleId) {
-            let capturedAppURL = appURL
             Task.detached {
                 let success = ProfileLaunchHelper.openPrivateWindowViaAppleScript(
                     url: url, appName: appName)
                 if !success {
-                    // Fall back to normal window open on main actor
-                    await MainActor.run {
-                        let config = NSWorkspace.OpenConfiguration()
-                        config.activates = true
-                        Task {
-                            try? await NSWorkspace.shared.open(
-                                [url], withApplicationAt: capturedAppURL, configuration: config)
-                        }
-                    }
+                    await self.appLauncher.launch(.link(url), appURL: appURL)
                 }
             }
             return
         }
 
-        // Custom launch args need an explicit argument path. Cold apps use
-        // Launch Services, while running apps receive direct forwarding.
         if let template = customLaunchArgs, !template.isEmpty {
             let args = Self.customLaunchArguments(
                 template: template,
@@ -1101,12 +1091,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 userDataDirectory: userDataDirectory,
                 appendURLIfMissing: appendURLToCustomArguments,
                 usesFinickyArgumentSemantics: usesFinickyArgumentSemantics)
-            runArgumentLaunch(
-                appURL: appURL,
-                arguments: args,
-                bundleId: bundleId,
-                logPrefix: "Custom launch",
-                openAsNewInstance: openAsNewInstance)
+            appLauncher.launch(
+                .arguments(args), appURL: appURL, asNewInstance: openAsNewInstance)
             return
         }
 
@@ -1129,31 +1115,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 browserBundleId: bundleId))
         }
 
-        if !arguments.isEmpty {
-            runArgumentLaunch(
-                appURL: appURL,
-                arguments: arguments + [url.absoluteString],
-                bundleId: bundleId,
-                logPrefix: "Profile launch",
-                openAsNewInstance: openAsNewInstance)
-            return
-        }
-
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = true
-        config.addsToRecentItems = false
-        config.createsNewApplicationInstance = openAsNewInstance
-
-        NSWorkspace.shared.open(
-            [url], withApplicationAt: appURL, configuration: config
-        ) { _, error in
-            if let error {
-                Task { @MainActor in
-                    YojamLogger.shared.log(
-                        "Failed to open URL: \(error.localizedDescription)")
-                }
-            }
-        }
+        appLauncher.launch(
+            arguments.isEmpty ? .link(url) : .arguments(arguments + [url.absoluteString]),
+            appURL: appURL,
+            asNewInstance: openAsNewInstance)
     }
 
     static func customLaunchArguments(
@@ -1205,97 +1170,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return args
     }
 
-    private func runArgumentLaunch(
-        appURL: URL,
-        arguments: [String],
-        bundleId: String?,
-        logPrefix: String,
-        openAsNewInstance: Bool
-    ) {
-        let resolvedBundleID = bundleId ?? Bundle(url: appURL)?.bundleIdentifier
-        let isRunning = resolvedBundleID.map {
-            !NSRunningApplication.runningApplications(
-                withBundleIdentifier: $0).isEmpty
-        } ?? false
-
-        // Launch cold app bundles through LaunchServices. Directly starting a
-        // browser executable can leave its URL queued until the user opens the
-        // app, notably for ASWebAuthenticationSession routes. Keep the direct
-        // executable path for a running browser, where it forwards profile
-        // arguments to the existing instance.
-        if Self.shouldUseWorkspaceArgumentLaunch(
-            appURL: appURL,
-            isRunning: isRunning,
-            openAsNewInstance: openAsNewInstance
-        ) {
-            let config = NSWorkspace.OpenConfiguration()
-            config.activates = true
-            config.addsToRecentItems = false
-            config.createsNewApplicationInstance = openAsNewInstance
-            config.arguments = arguments
-            NSWorkspace.shared.openApplication(
-                at: appURL,
-                configuration: config
-            ) { _, error in
-                if let error {
-                    Task { @MainActor in
-                        YojamLogger.shared.log(
-                            "\(logPrefix) failed: \(error.localizedDescription)")
-                    }
-                }
-            }
-            return
-        }
-
-        let invocation = Self.argumentLaunchInvocation(
-            appURL: appURL,
-            arguments: arguments,
-            openAsNewInstance: openAsNewInstance)
-        let process = Process()
-        process.executableURL = invocation.executableURL
-        process.arguments = invocation.arguments
-        process.terminationHandler = { proc in
-            if proc.terminationStatus != 0 {
-                let status = proc.terminationStatus
-                Task { @MainActor in
-                    YojamLogger.shared.log("\(logPrefix) exited with status \(status)")
-                }
-            }
-        }
-        do {
-            try process.run()
-            if let bundleId,
-               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first {
-                app.activate()
-            }
-        } catch {
-            YojamLogger.shared.log("\(logPrefix) failed: \(error.localizedDescription)")
-        }
-    }
-
-    nonisolated static func shouldUseWorkspaceArgumentLaunch(
-        appURL: URL,
-        isRunning: Bool,
-        openAsNewInstance: Bool
-    ) -> Bool {
-        appURL.pathExtension.caseInsensitiveCompare("app") == .orderedSame
-            && (!isRunning || openAsNewInstance)
-    }
-
-    static func argumentLaunchInvocation(
-        appURL: URL,
-        arguments: [String],
-        openAsNewInstance: Bool
-    ) -> (executableURL: URL, arguments: [String]) {
-        if openAsNewInstance, appURL.pathExtension == "app" {
-            return (
-                URL(fileURLWithPath: "/usr/bin/open"),
-                ["-n", "-a", appURL.path, "--args"] + arguments
-            )
-        }
-        return (executableURL(for: appURL) ?? appURL, arguments)
-    }
-
     /// Split a string of command-line arguments respecting single and double quotes.
     private static func shellSplitArguments(_ template: String) -> [String] {
         var tokens: [String] = []
@@ -1340,17 +1214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             expanded = home + String(expanded.dropFirst())
         }
         return expanded
-    }
-
-    private static func executableURL(for appURL: URL) -> URL? {
-        guard appURL.pathExtension == "app" else { return appURL }
-        if let bundle = Bundle(url: appURL), let exec = bundle.executableURL {
-            return exec
-        }
-        let name = appURL.deletingPathExtension().lastPathComponent
-        return appURL
-            .appendingPathComponent("Contents/MacOS")
-            .appendingPathComponent(name)
     }
 
     private func openInDefaultBrowser(_ url: URL) {
