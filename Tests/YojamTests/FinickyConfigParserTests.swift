@@ -513,6 +513,88 @@ final class FinickyConfigParserTests: XCTestCase {
         }
     }
 
+    func testValuesTheParserCannotResolveSkipOnlyTheirHandler() {
+        let skipped = [
+            #"{ match: makeMatcher, browser: "Safari" }"#,
+            #"{ match: isWork, browser: "Safari" }"#,
+            #"{ match: sites.work, browser: "Safari" }"#,
+            #"{ match: "a.example/*", browser: browsers.work }"#,
+            #"{ match: "a.example/*", browser: { name: browsers.work } }"#,
+            #"{ match: "a.example/*", browser: { ...browsers.base, name: "Safari" } }"#,
+            #"{ ...handlers.work }"#,
+            #"handlers.work"#,
+        ]
+
+        for handler in skipped {
+            let result = makeParser().parse(#"""
+            const sites = { work: "a.example/*" };
+            const browsers = { work: "Safari", base: {} };
+            const handlers = { work: {} };
+            function isWork(url) { return url.host === "a.example"; }
+            const makeMatcher = isWork;
+            export default {
+              defaultBrowser: browsers.work,
+              handlers: [\#(handler), { match: "b.example/*", browser: "Safari" }]
+            };
+            """#)
+
+            let messages = result.warningMessages.joined(separator: "\n")
+            XCTAssertEqual(result.rules.count, 1, "\(handler)\n\(messages)")
+            XCTAssertEqual(result.rules.first?.metadata?["importRequiresReview"], "true", handler)
+            XCTAssertFalse(result.handlerPipelineIsComplete, handler)
+            XCTAssertFalse(messages.contains("shape that Finicky rejects"), messages)
+        }
+    }
+
+    func testUnresolvedRewriteLeavesRoutesForReview() {
+        let result = makeParser().parse(#"""
+        const rewrites = { first: {} };
+        export default {
+          defaultBrowser: "Safari",
+          rewrite: [rewrites.first, { match: "a.example/*", url: rewrites.target }],
+          handlers: [{ match: "b.example/*", browser: "Safari" }]
+        };
+        """#)
+
+        XCTAssertEqual(result.rules.count, 1, result.warningMessages.joined(separator: "\n"))
+        XCTAssertEqual(result.rules.first?.metadata?["importRequiresReview"], "true")
+        XCTAssertTrue(result.globalRewrites.isEmpty)
+        XCTAssertFalse(result.rewritePipelineIsComplete)
+    }
+
+    func testHostnameHelpersAndSpreadsImportInsideMatcherArrays() {
+        for (version, export) in [(FinickyConfigVersion.v3, "module.exports ="), (.v4, "export default")] {
+            let result = makeParser().parse(#"""
+            const work = ["a.example/*", "b.example/*"];
+            \#(export) {
+              defaultBrowser: "Safari",
+              handlers: [{
+                match: [finicky.matchHostnames(["c.example"]), ...work, "d.example/*"],
+                browser: "Safari"
+              }]
+            };
+            """#, version: version)
+
+            XCTAssertEqual(result.rules.count, 4, result.warningMessages.joined(separator: "\n"))
+            XCTAssertTrue(result.handlerPipelineIsComplete)
+        }
+    }
+
+    func testUnresolvedOptionsDoNotRejectTheConfiguration() {
+        for options in [#"{ hideIcon: flags.hide }"#, #"{ urlShorteners: flags.hosts }"#, "flags.options"] {
+            let result = makeParser().parse(#"""
+            const flags = { hide: true, hosts: [], options: {} };
+            module.exports = {
+              defaultBrowser: "Safari",
+              options: \#(options),
+              handlers: [{ match: "a.example/*", browser: "Safari" }]
+            };
+            """#, version: .v3)
+
+            XCTAssertEqual(result.rules.count, 1, result.warningMessages.joined(separator: "\n"))
+        }
+    }
+
     private func makeParser() -> FinickyConfigParser {
         FinickyConfigParser(
             applicationResolver: StubFinickyApplicationResolver(),

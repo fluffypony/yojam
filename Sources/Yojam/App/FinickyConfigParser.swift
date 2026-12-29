@@ -372,6 +372,7 @@ private final class FinickyASTCompiler {
     private var bindingStatementOffsets: [String: Int] = [:]
     private var bindingDeclarationOffsets: [String: Int] = [:]
     private var declaredBindings = Set<String>()
+    private var hoistedFunctions = Set<String>()
     private var bindingDependencySources: [String: FinickyASTNode] = [:]
     private var bindingSourcePaths: [String: [String]] = [:]
     private var invalidBindings = Set<String>()
@@ -643,7 +644,15 @@ private final class FinickyASTCompiler {
                 return false
             }
             for handler in handlers {
-                guard let object = objectProperties(handler),
+                if isUnresolved(handler) { continue }
+                // compileHandler reports a spread it cannot read.
+                let warningCount = warnings.count
+                let properties = objectProperties(handler)
+                if properties == nil, nodeType(resolved(handler)) == "ObjectExpression" {
+                    warnings.removeSubrange(warningCount...)
+                    continue
+                }
+                guard let object = properties,
                       version == .v4 || Set(object.keys).isSubset(of: [
                         "match", "url", "browser",
                       ]),
@@ -673,7 +682,14 @@ private final class FinickyASTCompiler {
                 return false
             }
             for rewrite in rewrites {
-                guard let object = objectProperties(rewrite),
+                if isUnresolved(rewrite) { continue }
+                let warningCount = warnings.count
+                let properties = objectProperties(rewrite)
+                if properties == nil, nodeType(resolved(rewrite)) == "ObjectExpression" {
+                    warnings.removeSubrange(warningCount...)
+                    continue
+                }
+                guard let object = properties,
                       version == .v4 || Set(object.keys).isSubset(of: ["match", "url"]),
                       let match = object["match"], matcherShapeIsValid(match),
                       let url = object["url"],
@@ -701,7 +717,7 @@ private final class FinickyASTCompiler {
         let node = resolved(rawNode)
         if staticString(node) != nil || isFunction(node)
             || regexLiteral(node) != nil
-            || isFinickyHostnameHelper(node) {
+            || isUnresolved(node) {
             return true
         }
         guard nodeType(node) == "ArrayExpression" else { return false }
@@ -709,11 +725,15 @@ private final class FinickyASTCompiler {
             guard let element = raw as? FinickyASTNode else {
                 return version == .v3
             }
-            guard nodeType(element) != "SpreadElement" else { return false }
+            if nodeType(element) == "SpreadElement" {
+                guard let argument = element["argument"] as? FinickyASTNode else { return false }
+                return matcherShapeIsValid(argument)
+            }
             let resolvedElement = resolved(element)
             return staticString(resolvedElement) != nil
                 || isFunction(resolvedElement)
                 || regexLiteral(resolvedElement) != nil
+                || isUnresolved(resolvedElement)
         }
     }
 
@@ -722,7 +742,8 @@ private final class FinickyASTCompiler {
         permitsArray: Bool
     ) -> Bool {
         let node = resolved(rawNode)
-        if staticString(node) != nil || isFunction(node) || nodeType(node) == "NullLiteral" {
+        if staticString(node) != nil || isFunction(node) || nodeType(node) == "NullLiteral"
+            || isUnresolved(node) {
             return true
         }
         if nodeType(node) == "ArrayExpression" {
@@ -731,26 +752,37 @@ private final class FinickyASTCompiler {
                 browserSpecificationIsValid($0, permitsArray: false)
             }
         }
-        guard let object = objectProperties(node),
-              let name = object["name"], staticString(name) != nil else { return false }
+        let warningCount = warnings.count
+        guard let object = objectProperties(node) else {
+            // compileBrowser reports a spread it cannot read.
+            guard nodeType(node) == "ObjectExpression" else { return false }
+            warnings.removeSubrange(warningCount...)
+            return true
+        }
+        guard let name = object["name"],
+              staticString(name) != nil || isUnresolved(name) else { return false }
         if version == .v3,
            !Set(object.keys).isSubset(of: [
             "name", "appType", "openInBackground", "profile", "args",
            ]) {
             return false
         }
-        if let appTypeNode = object["appType"] {
+        if let appTypeNode = object["appType"], !isUnresolved(appTypeNode) {
             guard let appType = staticString(appTypeNode) else { return false }
             let validTypes: Set<String> = version == .v3
                 ? ["appName", "bundleId", "appPath"]
                 : ["appName", "bundleId", "path", "none"]
             guard validTypes.contains(appType) else { return false }
         }
-        if let profile = object["profile"], staticString(profile) == nil { return false }
-        if let background = object["openInBackground"], staticBool(background) == nil {
+        if let profile = object["profile"], !isUnresolved(profile),
+           staticString(profile) == nil {
             return false
         }
-        if let args = object["args"], !stringArrayShapeIsValid(args) {
+        if let background = object["openInBackground"], !isUnresolved(background),
+           staticBool(background) == nil {
+            return false
+        }
+        if let args = object["args"], !isUnresolved(args), !stringArrayShapeIsValid(args) {
             return false
         }
         return true
@@ -761,7 +793,7 @@ private final class FinickyASTCompiler {
         version: FinickyConfigVersion
     ) -> Bool {
         let node = resolved(rawNode)
-        if staticString(node) != nil || isFunction(node) { return true }
+        if staticString(node) != nil || isFunction(node) || isUnresolved(node) { return true }
         if version == .v4 {
             guard nodeType(node) == "NewExpression",
                   let callee = node["callee"] as? FinickyASTNode,
@@ -800,6 +832,7 @@ private final class FinickyASTCompiler {
     }
 
     private func optionsShapeIsValid(_ rawNode: FinickyASTNode) -> Bool {
+        if isUnresolved(rawNode) { return true }
         guard let options = objectProperties(rawNode) else { return false }
         if version == .v3,
            !Set(options.keys).isSubset(of: [
@@ -811,9 +844,13 @@ private final class FinickyASTCompiler {
             ? ["hideIcon", "checkForUpdate", "logRequests"]
             : ["hideIcon", "checkForUpdates", "keepRunning", "logRequests"]
         for key in booleanKeys {
-            if let value = options[key], staticBool(value) == nil { return false }
+            if let value = options[key], !isUnresolved(value), staticBool(value) == nil {
+                return false
+            }
         }
         guard let shorteners = options["urlShorteners"] else { return true }
+        // Finicky evaluates this expression before schema validation.
+        if isUnresolved(shorteners) { return true }
         if version == .v4 {
             return stringArrayShapeIsValid(shorteners)
         }
@@ -821,14 +858,18 @@ private final class FinickyASTCompiler {
         if nodeType(node) == "ArrayExpression" {
             return stringArrayShapeIsValid(node)
         }
-        if isFunction(node) { return true }
-        // Finicky evaluates this expression before schema validation. A call
-        // can return the documented array or function, but Yojam cannot run it.
-        if ["CallExpression", "OptionalCallExpression", "Identifier"].contains(
-            nodeType(node)) {
-            return true
-        }
-        return false
+        return isFunction(node)
+    }
+
+    /// An expression whose value only JavaScript knows. The shape check must
+    /// not claim that Finicky rejects it: the compiler skips it with a warning
+    /// and marks later routes for review.
+    private func isUnresolved(_ rawNode: FinickyASTNode) -> Bool {
+        [
+            "Identifier", "MemberExpression", "OptionalMemberExpression",
+            "CallExpression", "OptionalCallExpression", "ConditionalExpression",
+            "LogicalExpression", "BinaryExpression", "TemplateLiteral",
+        ].contains(nodeType(resolved(rawNode)))
     }
 
     private func stringArrayShapeIsValid(_ rawNode: FinickyASTNode) -> Bool {
@@ -914,6 +955,10 @@ private final class FinickyASTCompiler {
                         statementOffset: statementOffset,
                         declarationOffset: declarationOffset,
                         sourcePath: mutationMemberPath(initializer))
+                }
+            case "FunctionDeclaration":
+                if let name = (statement["id"] as? FinickyASTNode)?["name"] as? String {
+                    hoistedFunctions.insert(name)
                 }
             case "ImportDeclaration":
                 importDeclarationNode = importDeclarationNode ?? statement
@@ -1091,7 +1136,7 @@ private final class FinickyASTCompiler {
                 "RegExp", "Set", "String", "URL", "console", "exports",
                 "finicky", "module", "undefined",
             ]
-            if knownGlobals.contains(name) { return nil }
+            if knownGlobals.contains(name) || hoistedFunctions.contains(name) { return nil }
             guard let declarationStatementOffset = bindingStatementOffsets[name],
                   let declarationOffset = bindingDeclarationOffsets[name],
                   let currentDeclarationOffset = bindingDeclarationOffsets[bindingName],
@@ -1754,7 +1799,12 @@ private final class FinickyASTCompiler {
         if nodeType(node) == "ArrayExpression" {
             var result: [RouteMatcher] = []
             for (offset, element) in (node["elements"] as? [Any] ?? []).enumerated() {
-                guard let element = element as? FinickyASTNode else { continue }
+                guard var element = element as? FinickyASTNode else { continue }
+                if nodeType(element) == "SpreadElement",
+                   let argument = element["argument"] as? FinickyASTNode,
+                   nodeType(resolved(argument)) == "ArrayExpression" {
+                    element = argument
+                }
                 let compiled = compileMatchers(element, label: "\(label), matcher \(offset + 1)")
                 result.append(contentsOf: compiled)
             }
