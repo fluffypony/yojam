@@ -16,7 +16,8 @@ export function buildYojamURL(targetURL, sourceSentinel, container) {
     source: sourceSentinel,
   });
   if (container) params.set("container", container);
-  return `yojam://route?${params.toString()}`;
+  // The app reads "+" literally. A literal plus is already %2B here.
+  return `yojam://route?${params.toString().replace(/\+/g, "%20")}`;
 }
 
 /**

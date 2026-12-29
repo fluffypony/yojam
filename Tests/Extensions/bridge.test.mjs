@@ -100,3 +100,12 @@ test("preview accepts a real summary and rejects malformed replies", async () =>
     assert.equal(await previewInYojam(target, source), null);
   }
 });
+
+test("spaces in the fallback URL survive a decoder that reads + literally", async () => {
+  chrome.runtime.sendNativeMessage = async () => { throw new Error("Host not found"); };
+  await sendToYojam("https://example.com/?q=a+b", source, "Work & C++ stuff");
+  const values = Object.fromEntries(tabs[0].url.split("?")[1].split("&")
+    .map(pair => pair.split("=").map(decodeURIComponent)));
+  assert.equal(values.container, "Work & C++ stuff");
+  assert.equal(values.url, "https://example.com/?q=a+b");
+});
