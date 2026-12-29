@@ -2371,6 +2371,9 @@ private final class FinickyASTCompiler {
         let userInfo = "(?:[^/?#@]*@)?"
         let host = "[^/?#]*"
         let hostname = "[^:/?#]*"
+        // Atomic: a pathname condition must not give up host characters and
+        // then match inside the host.
+        let beforePath = "(?>\(scheme)\(userInfo)\(host))"
         switch (condition.field, condition.operation) {
         case (.href, .equals):
             return "\(value)$"
@@ -2400,13 +2403,13 @@ private final class FinickyASTCompiler {
             return "\(scheme)\(userInfo)\(hostname)\(value)(?::[^/?#]*)?(?:[/?#]|$)"
 
         case (.pathname, .equals):
-            return "\(scheme)\(userInfo)\(host)\(value)(?:[?#]|$)"
+            return "\(beforePath)\(value)(?:[?#]|$)"
         case (.pathname, .includes):
-            return "\(scheme)\(userInfo)\(host)[^?#]*\(value)[^?#]*(?:[?#]|$)"
+            return "\(beforePath)[^?#]*\(value)[^?#]*(?:[?#]|$)"
         case (.pathname, .startsWith):
-            return "\(scheme)\(userInfo)\(host)\(value)[^?#]*(?:[?#]|$)"
+            return "\(beforePath)\(value)[^?#]*(?:[?#]|$)"
         case (.pathname, .endsWith):
-            return "\(scheme)\(userInfo)\(host)[^?#]*\(value)(?:[?#]|$)"
+            return "\(beforePath)[^?#]*\(value)(?:[?#]|$)"
 
         case (.protocol, _):
             return protocolPattern(for: condition, includesDelimiter: true)

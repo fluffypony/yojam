@@ -492,6 +492,27 @@ final class FinickyConfigParserTests: XCTestCase {
                 displayName: "Google Chrome Canary"))
     }
 
+    func testPathnameConditionsNeverMatchTheHostname() throws {
+        let cases: [(condition: String, host: String, path: String)] = [
+            (#"url.pathname.includes("docs")"#, "https://docs.example.com/", "https://example.com/a/docs"),
+            (#"url.pathname.endsWith("zip")"#, "https://example.zip", "https://example.com/a.zip"),
+            (#"url.pathname.startsWith("docs")"#, "https://docs.example.com/", ""),
+            (#"url.pathname === ".com""#, "https://example.com", ""),
+        ]
+
+        for testCase in cases {
+            let result = makeParser().parse(
+                "export default { defaultBrowser: \"Safari\", handlers: [{ "
+                    + "match: (url) => \(testCase.condition), browser: \"Safari\" }] };",
+                version: .v4)
+            let rule = try XCTUnwrap(result.rules.first, testCase.condition)
+            XCTAssertFalse(RegexMatcher.matches(testCase.host, pattern: rule.pattern), testCase.condition)
+            if !testCase.path.isEmpty {
+                XCTAssertTrue(RegexMatcher.matches(testCase.path, pattern: rule.pattern), testCase.condition)
+            }
+        }
+    }
+
     private func makeParser() -> FinickyConfigParser {
         FinickyConfigParser(
             applicationResolver: StubFinickyApplicationResolver(),
