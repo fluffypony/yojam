@@ -913,7 +913,31 @@ final class SettingsStore: ObservableObject {
         })
     }
 
-    private func applyImport(_ imported: SettingsExport) throws {
+    /// An older release did not export all lists. One that is missing in the file
+    /// stays as it is.
+    private func completed(_ file: SettingsExport) -> SettingsExport {
+        let current = makeSettingsExport()
+        var result = file
+        func keep<Value>(
+            _ value: WritableKeyPath<SettingsExport, Value>, _ key: SettingsExport.CodingKeys
+        ) {
+            if !file.decodedKeys.contains(key) { result[keyPath: value] = current[keyPath: value] }
+        }
+        keep(\.shortlinkResolutionEnabled, .shortlinkResolutionEnabled)
+        keep(\.shortlinkResolutionHosts, .shortlinkResolutionHosts)
+        keep(\.shortlinkResolutionMode, .shortlinkResolutionMode)
+        keep(\.emailClients, .emailClients)
+        keep(\.phoneClients, .phoneClients)
+        keep(\.globalRewriteRules, .globalRewriteRules)
+        keep(\.utmStripList, .utmStripList)
+        keep(\.suppressedClipboardDomains, .suppressedClipboardDomains)
+        keep(\.deletedBuiltInRuleIds, .deletedBuiltInRuleIds)
+        keep(\.learnedDomainPreferences, .learnedDomainPreferences)
+        return result
+    }
+
+    private func applyImport(_ file: SettingsExport) throws {
+        let imported = completed(file)
         if activationMode != imported.activationMode {
             activationMode = imported.activationMode
         }
@@ -934,17 +958,14 @@ final class SettingsStore: ObservableObject {
         if globalUTMStrippingEnabled != imported.globalUTMStripping {
             globalUTMStrippingEnabled = imported.globalUTMStripping
         }
-        if imported.decodedKeys.contains(.shortlinkResolutionHosts),
-           shortlinkResolutionHosts != Set(imported.shortlinkResolutionHosts) {
+        if shortlinkResolutionHosts != Set(imported.shortlinkResolutionHosts) {
             shortlinkResolutionHosts = ShortlinkResolver.canonicalHostAllowlist(
                 imported.shortlinkResolutionHosts)
         }
-        if imported.decodedKeys.contains(.shortlinkResolutionMode),
-           shortlinkResolutionMode != imported.shortlinkResolutionMode {
+        if shortlinkResolutionMode != imported.shortlinkResolutionMode {
             shortlinkResolutionMode = imported.shortlinkResolutionMode
         }
-        if imported.decodedKeys.contains(.shortlinkResolutionEnabled),
-           shortlinkResolutionEnabled != imported.shortlinkResolutionEnabled {
+        if shortlinkResolutionEnabled != imported.shortlinkResolutionEnabled {
             shortlinkResolutionEnabled = imported.shortlinkResolutionEnabled
         }
         if clipboardMonitoringEnabled != imported.clipboardMonitoring {

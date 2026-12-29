@@ -863,6 +863,38 @@ final class SettingsStoreTests: IsolatedSettingsTestCase {
         XCTAssertTrue(store.loadRules().contains { $0.name == "mine" })
     }
 
+    /// Releases up to 1.1.4 had no phone clients, and 1.0.1 no deleted rules.
+    @MainActor
+    func testAListThatAnImportedFileLacksStaysAsItIs() throws {
+        let store = makeSettingsStore()
+        let client = BrowserEntry(bundleIdentifier: "com.example.client", displayName: "Client")
+        let rewrite = URLRewriteRule(
+            name: "mine", matchPattern: "a", replacement: "b", scope: .global)
+        store.saveEmailClients([client])
+        store.savePhoneClients([client])
+        store.saveGlobalRewriteRules([rewrite])
+        store.suppressedClipboardDomains = ["a.example"]
+        store.utmStripList = ["mine"]
+        store.addDeletedBuiltInRuleId(BuiltInRules.all[0].id)
+        store.sharedStore.defaults.set(
+            try JSONEncoder().encode(["a.example": ["b": 1]]),
+            forKey: SharedRoutingStore.Keys.learnedDomainPreferences)
+        let before = try store.exportConfigMirrorJSON()
+        var file = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: store.exportJSON()) as? [String: Any])
+        file["emailClients"] = NSNull()
+        for key in ["phoneClients", "globalRewriteRules", "suppressedClipboardDomains",
+                    "utmStripList", "deletedBuiltInRuleIds", "learnedDomainPreferences"] {
+            file[key] = nil
+        }
+
+        try store.importJSON(try JSONSerialization.data(withJSONObject: file))
+
+        XCTAssertEqual(
+            String(decoding: try store.exportConfigMirrorJSON(), as: UTF8.self),
+            String(decoding: before, as: UTF8.self))
+    }
+
     /// An older release can replace the file while Yojam runs. What this release
     /// repairs in it is not an edit by the user.
     @MainActor
