@@ -99,7 +99,7 @@ enum ServiceRequestURLExtractor {
             }
             if ["head", "script", "style"].contains(name) { return }
             // Formatting inside an address does not end it.
-            let endsText = !formatting.contains(name)
+            let endsText = !formatting.contains(name) || isBlock(element)
             if endsText { endText() }
             if name == "a", let address = element.attribute(forName: "href")?.stringValue {
                 if let url = URL(string: address) { result.append(.link(url)) }
@@ -110,6 +110,17 @@ enum ServiceRequestURLExtractor {
         }
         read(document)
         return result
+    }
+
+    /// Pages also lay out lines with elements such as `span`.
+    private static func isBlock(_ element: XMLElement) -> Bool {
+        let style = element.attribute(forName: "style")?.stringValue ?? ""
+        return style.lowercased().split(separator: ";").contains { declaration in
+            let parts = declaration.split(separator: ":").map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return parts.count == 2 && parts[0] == "display" && !parts[1].hasPrefix("inline")
+        }
     }
 
     private static let formatting: Set = [

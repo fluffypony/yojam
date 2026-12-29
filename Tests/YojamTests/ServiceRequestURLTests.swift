@@ -140,6 +140,23 @@ final class ServiceRequestURLTests: XCTestCase {
         ])
     }
 
+    /// Pages lay out lines with `span` too. Browsers copy the computed style.
+    func testASpanThatIsABlockEndsAnAddress() {
+        let pasteboard = makePasteboard()
+        pasteboard.setString(
+            "<a href=\"https://linked.example.com/\">other</a>"
+                + "<span style=\"color: red; Display:block\">https://one.example.com/a</span>"
+                + "<span style=\"display: block\">https://two.example.com/b</span>"
+                + "<span style=\"display: inline !important\">https://three.example.com/</span>"
+                + "<span style=\"color: blue\">c</span>",
+            forType: .html)
+        pasteboard.setString("The plain text", forType: .string)
+        XCTAssertEqual(ServiceRequestURLExtractor.urls(from: pasteboard).map(\.absoluteString), [
+            "https://linked.example.com/", "https://one.example.com/a",
+            "https://two.example.com/b", "https://three.example.com/c"
+        ])
+    }
+
     func testAWordWithADotIsAnAddressOnlyWhenItIsAllOfTheSelection() throws {
         let page = makePasteboard()
         page.setString(
