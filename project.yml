@@ -18,7 +18,7 @@ settings:
 packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: "2.9.1"
+    exactVersion: "2.11.1"
   SwiftURL:
     url: https://github.com/karwa/swift-url
     exactVersion: "0.4.2"
