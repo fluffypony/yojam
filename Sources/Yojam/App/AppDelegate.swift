@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - UI
     private var statusBarController: StatusBarController!
     private var pickerPanel: PickerPanel?
+    private let pickerQueue = PickerQueue()
     private var preferencesWindowWasExplicitlyOpened = false
 
     // MARK: - Optional subsystems
@@ -507,7 +508,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 container: container,
                 browserBundleId: entry.bundleIdentifier)
 
-            guard let resolvedAppURL = appURL(for: entry.bundleIdentifier) else { return }
+            guard let resolvedAppURL = appURL(for: entry.bundleIdentifier) else {
+                YojamLogger.shared.log("Cannot open \(entry.displayName): application not found at \(entry.bundleIdentifier)")
+                return
+            }
 
             // Rule-level overrides: a matching custom rule can pin the
             // profile, private-window state, or launch args regardless of
@@ -582,51 +586,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             keepAuthenticationSessionForPicker = true
-            let clampedIndex = min(max(preselectedIndex, 0), entries.count - 1)
-            pickerPanel?.close()
-            pickerAuthenticationSessionID = requestAuthenticationSessionID
-            pickerPanel = PickerPanel(
-                url: finalURL, entries: entries,
-                preselectedIndex: clampedIndex,
-                settingsStore: settingsStore,
+            let pickerRequest = PickerRequest(
+                link: request,
+                url: finalURL,
+                entries: entries,
+                preselectedIndex: min(max(preselectedIndex, 0), entries.count - 1),
+                isEmail: isEmail,
                 matchReason: effectiveReason,
-                onSelect: { [weak self] entry, selectedURL in
-                    if let requestAuthenticationSessionID,
-                       self?.pickerAuthenticationSessionID == requestAuthenticationSessionID {
-                        self?.pickerAuthenticationSessionID = nil
-                        self?.finishAuthenticationSessionRouting(
-                            id: requestAuthenticationSessionID)
-                    }
-                    self?.handlePickerSelection(
-                        entry: entry,
-                        url: selectedURL,
-                        isEmail: isEmail,
-                        matchedRule: matchedRule,
-                        bypassTransformations: bypassTransformations)
-                },
-                onCopy: { [weak self] url in
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(url.absoluteString, forType: .string)
-                    self?.clipboardMonitor?.updateExpectedChangeCount()
-                },
-                onDismiss: { [weak self] panel in
-                    guard let self, self.pickerPanel === panel else { return }
-                    let cancelledSessionID = self.pickerAuthenticationSessionID
-                    self.pickerPanel = nil
-                    self.pickerAuthenticationSessionID = nil
-                    if let cancelledSessionID {
-                        self.cancelAuthenticationSessionFromPicker(
-                            id: cancelledSessionID)
-                    }
-                    if NSApp.activationPolicy() == .regular {
-                        let prefsOpen = NSApp.windows.contains { window in
-                            window.identifier == AppDelegate.settingsWindowIdentifier
-                                && window.isVisible
-                        }
-                        if !prefsOpen { NSApp.setActivationPolicy(.accessory) }
-                    }
-                })
-            pickerPanel?.showAtCursor()
+                matchedRule: matchedRule,
+                bypassTransformations: bypassTransformations,
+                authenticationSessionID: requestAuthenticationSessionID,
+                deduplicationKey: urlKey)
+            if let next = pickerQueue.add(pickerRequest) { showPicker(next) }
 
         case .openSystemDefault(let url):
             openInDefaultBrowser(url)
@@ -639,6 +610,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showPicker(_ request: PickerRequest) {
+        pickerAuthenticationSessionID = request.authenticationSessionID
+        let panel = PickerPanel(
+            request: request,
+            queue: pickerQueue,
+            settingsStore: settingsStore,
+            onSelect: { [weak self] entry in
+                guard let self else { return }
+                if let sessionID = request.authenticationSessionID,
+                   self.pickerAuthenticationSessionID == sessionID {
+                    self.pickerAuthenticationSessionID = nil
+                    self.finishAuthenticationSessionRouting(id: sessionID)
+                }
+                self.handlePickerSelection(entry: entry, request: request)
+            },
+            onCopy: { [weak self] in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(request.url.absoluteString, forType: .string)
+                self?.clipboardMonitor?.updateExpectedChangeCount()
+            },
+            onLeave: { [weak self] in
+                for waiting in self?.pickerQueue.removeWaiting() ?? [] {
+                    guard let sessionID = waiting.authenticationSessionID else { continue }
+                    self?.cancelAuthenticationSessionFromPicker(id: sessionID)
+                }
+            },
+            onDismiss: { [weak self] in self?.pickerDidClose() })
+        pickerPanel = panel
+        panel.showAtCursor()
+    }
+
+    private func pickerDidClose() {
+        let cancelledSessionID = pickerAuthenticationSessionID
+        pickerPanel = nil
+        pickerAuthenticationSessionID = nil
+        if let cancelledSessionID {
+            cancelAuthenticationSessionFromPicker(id: cancelledSessionID)
+        }
+        if let next = pickerQueue.advance() {
+            showPicker(next)
+            return
+        }
+        if NSApp.activationPolicy() == .regular {
+            let prefsOpen = NSApp.windows.contains { window in
+                window.identifier == AppDelegate.settingsWindowIdentifier
+                    && window.isVisible
+            }
+            if !prefsOpen { NSApp.setActivationPolicy(.accessory) }
+        }
+    }
+
     private func beginAuthenticationSession(id: UUID, request: IncomingLinkRequest) {
         activeAuthenticationSessionIDs.insert(id)
         enqueueOrHandle(request)
@@ -648,11 +670,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activeAuthenticationSessionIDs.remove(id)
         pendingRequests.removeAll { authenticationSessionID(for: $0) == id }
         authenticationPreparationTasks.removeValue(forKey: id)?.task.cancel()
+        pickerQueue.cancel(authenticationSessionID: id)
 
         if pickerAuthenticationSessionID == id {
             pickerAuthenticationSessionID = nil
             pickerPanel?.close()
-            pickerPanel = nil
         }
     }
 
@@ -859,19 +881,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         enqueueOrHandle(request)
     }
 
-    private func handlePickerSelection(
-        entry: BrowserEntry,
-        url: URL,
-        isEmail: Bool,
-        matchedRule: Rule? = nil,
-        bypassTransformations: Bool = false
-    ) {
-        let isPhone = url.scheme?.lowercased() == "tel"
+    private func handlePickerSelection(entry: BrowserEntry, request: PickerRequest) {
+        let matchedRule = request.matchedRule
+        let isPhone = request.url.scheme?.lowercased() == "tel"
         let finalURL = Self.pickerSelectionURL(
-            target: url,
+            target: request.url,
             browser: entry,
-            isEmail: isEmail,
-            bypassTransformations: bypassTransformations,
+            isEmail: request.isEmail,
+            bypassTransformations: request.bypassTransformations,
             globalUTMStrippingEnabled: settingsStore.globalUTMStrippingEnabled,
             applyBrowserRewrites: { [urlRewriter = self.urlRewriter] target, browser in
                 urlRewriter.applyBrowserRewrites(to: target, browser: browser)
@@ -888,7 +905,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isPhone {
             browserManager.recordLastUsedPhone(entry)
         } else {
-            browserManager.recordLastUsed(entry, isEmail: isEmail)
+            browserManager.recordLastUsed(entry, isEmail: request.isEmail)
         }
 
         if let domain = finalURL.host?.lowercased() {

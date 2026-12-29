@@ -7,6 +7,7 @@ struct PickerContentView: View {
     @State var selectedIndex: Int
     let layout: PickerLayout
     var matchReason: String?
+    @ObservedObject var queue: PickerQueue
     let onSelect: (BrowserEntry) -> Void
     let onCopy: () -> Void
     let onDismiss: () -> Void
@@ -16,12 +17,14 @@ struct PickerContentView: View {
 
     init(url: URL, entries: [BrowserEntry], selectedIndex: Int, layout: PickerLayout,
          matchReason: String? = nil,
+         queue: PickerQueue,
          onSelect: @escaping (BrowserEntry) -> Void,
          onCopy: @escaping () -> Void,
          onDismiss: @escaping () -> Void) {
         self.url = url; self.entries = entries
         self._selectedIndex = State(initialValue: selectedIndex)
         self.layout = layout; self.matchReason = matchReason
+        self.queue = queue
         self.onSelect = onSelect; self.onCopy = onCopy; self.onDismiss = onDismiss
         self.showKeyboardLegend = UserDefaults.standard.integer(forKey: "pickerUsageCount") < 10
     }
@@ -58,10 +61,22 @@ struct PickerContentView: View {
                     .animation(.easeInOut(duration: 0.12), value: selectedIndex)
             }
 
-            Text(url.absoluteString)
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 6) {
+                Text(url.absoluteString)
+                    .foregroundStyle(.secondary)
+                    .truncationMode(.middle)
+                if !queue.waiting.isEmpty {
+                    Text("+\(queue.waiting.count) more")
+                        .fontWeight(.medium)
+                        .fixedSize()
+                        .accessibilityLabel(
+                            queue.waiting.count == 1
+                                ? "1 more link is waiting"
+                                : "\(queue.waiting.count) more links are waiting")
+                }
+            }
+            .font(.system(size: 10))
+            .lineLimit(1)
 
             // Keyboard shortcut legend (shown for first 10 uses)
             if showKeyboardLegend {

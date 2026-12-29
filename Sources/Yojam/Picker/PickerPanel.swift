@@ -6,19 +6,23 @@ import YojamCore
 final class PickerPanel: NSPanel {
     private var globalMonitor: Any?
     private var localMonitor: Any?
-    private let onDismiss: (PickerPanel) -> Void
+    private let onLeave: () -> Void
+    private let onDismiss: () -> Void
     private var isDismissed = false
     private var shortcuts = ShortcutTracker()
     /// Limited, so that the picker cannot fight an app that also insists.
     private var focusAttemptsLeft = 5
 
-    init(url: URL, entries: [BrowserEntry], preselectedIndex: Int,
+    init(request: PickerRequest, queue: PickerQueue,
          settingsStore: SettingsStore,
-         matchReason: String? = nil,
-         onSelect: @escaping (BrowserEntry, URL) -> Void,
-         onCopy: @escaping (URL) -> Void,
-         onDismiss: @escaping (PickerPanel) -> Void) {
+         onSelect: @escaping (BrowserEntry) -> Void,
+         onCopy: @escaping () -> Void,
+         onLeave: @escaping () -> Void,
+         onDismiss: @escaping () -> Void) {
+        self.onLeave = onLeave
         self.onDismiss = onDismiss
+        let entries = request.entries
+        let preselectedIndex = request.preselectedIndex
 
         // Increment picker usage counter
         let usageCount = UserDefaults.standard.integer(forKey: "pickerUsageCount")
@@ -80,20 +84,21 @@ final class PickerPanel: NSPanel {
         ]
 
         let contentView = PickerContentView(
-            url: url, entries: displayEntries,
+            url: request.url, entries: displayEntries,
             selectedIndex: adjustedPreselection,
             layout: resolvedLayout,
-            matchReason: matchReason,
+            matchReason: request.matchReason,
+            queue: queue,
             onSelect: { [weak self] entry in
                 self?.dismissAnimated()
                 if settingsStore.soundEffectsEnabled {
                     SoundPlayer.playSelection()
                 }
-                onSelect(entry, url)
+                onSelect(entry)
             },
             onCopy: { [weak self] in
                 self?.dismissAnimated()
-                onCopy(url)
+                onCopy()
             },
             onDismiss: { [weak self] in self?.dismissAnimated() }
         )
@@ -211,14 +216,14 @@ final class PickerPanel: NSPanel {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown]
         ) { [weak self] _ in
-            self?.dismissAnimated()
+            self?.leave()
         }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(
             matching: .leftMouseDown
         ) { [weak self] event in
             if event.window != self {
-                self?.dismissAnimated()
+                self?.leave()
             }
             return event
         }
@@ -237,12 +242,19 @@ final class PickerPanel: NSPanel {
         super.resignKey()
         guard !isDismissed else { return }
         if shortcuts.isInUse(at: ProcessInfo.processInfo.systemUptime) {
-            dismissAnimated()
+            leave()
         } else {
             // The app that sent the link quit, or a browser that Yojam opened
             // came to the front. The user has not chosen yet, so stay.
             Task { [weak self] in self?.takeFocusBack() }
         }
+    }
+
+    /// The user turned to something else, so the picker must not come back.
+    private func leave() {
+        guard !isDismissed else { return }
+        onLeave()
+        dismissAnimated()
     }
 
     private func takeFocusBack() {
@@ -262,7 +274,7 @@ final class PickerPanel: NSPanel {
         let shouldNotify = !isDismissed
         isDismissed = true
         super.close()
-        if shouldNotify { onDismiss(self) }
+        if shouldNotify { onDismiss() }
     }
 
     func dismissAnimated() {
@@ -271,7 +283,7 @@ final class PickerPanel: NSPanel {
         removeMonitors()
         PickerAnimator.animateOut(panel: self) { [weak self] in
             guard let self else { return }
-            self.onDismiss(self)
+            self.onDismiss()
         }
     }
 
