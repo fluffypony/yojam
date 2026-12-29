@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -31,11 +31,13 @@ if (args.includes("sign") && process.env.YOJAM_SIGNING_PENDING !== "true") {
 }
 `);
     chmodSync(npm, 0o755);
+    // Only what stock macOS has, plus the Node that runs the npm stub.
+    symlinkSync(process.execPath, join(directory, "node"));
     const result = spawnSync("/bin/bash", [script], {
       encoding: "utf8",
       env: {
         ...process.env,
-        PATH: `${directory}:${process.env.PATH}`,
+        PATH: `${directory}:/usr/bin:/bin`,
         WEB_EXT_API_KEY: "test-key",
         WEB_EXT_API_SECRET: "test-secret",
         YOJAM_SIGNING_CALLS: calls,

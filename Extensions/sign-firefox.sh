@@ -31,7 +31,7 @@ if [[ ${#SIGNED_PACKAGES[@]} -ne 1 ]]; then
   exit 1
 fi
 
-if ! unzip -l "${SIGNED_PACKAGES[0]}" META-INF/mozilla.rsa | rg -q 'META-INF/mozilla.rsa'; then
+if ! unzip -l "${SIGNED_PACKAGES[0]}" META-INF/mozilla.rsa | grep -q 'META-INF/mozilla.rsa'; then
   echo "The returned XPI has no Mozilla signature." >&2
   exit 1
 fi
