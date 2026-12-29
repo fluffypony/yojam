@@ -138,17 +138,18 @@ async function routeNavigation({ frameId, tabId, url }) {
   await ready;
   if (!alwaysRoute) return;
   const now = Date.now();
-  const again = isGecko && isReportedAgain(tabId, url);
-  let link;
-  if (again) link = loading[tabId].link;
-  else if (takeHandoff(tabId, url)) link = "returned";
-  else if (!isRoutedRecently(tabId)) link = "routed";
-  if (isGecko) loading[tabId] = { url, link, expires: now + LOADING_MS };
-  const route = !again && link === "routed";
+  let link = loading[tabId]?.link;
+  let route = false;
+  if (!(isGecko && isReportedAgain(tabId, url))) {
+    if (takeHandoff(tabId, url)) link = "returned";
+    else route = !isRoutedRecently(tabId);
+  }
   if (route) {
+    link = "routed";
     routedTabs.set(tabId, now + 3000);
     handoffs[url] = { tabId, expires: now + HANDOFF_MS };
   }
+  if (isGecko) loading[tabId] = { url, link, expires: now + LOADING_MS };
   saveState();
   if (!route) return;
   // In Gecko the tab loads the page as well. The app ignores the link if it has

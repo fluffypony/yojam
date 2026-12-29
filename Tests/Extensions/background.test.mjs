@@ -223,6 +223,12 @@ const recordings = {
     [7.5, 2, "error", "http://a.neverssl.com/online"], [7.5, 2, "before", "http://a.neverssl.com/online"],
     [8.5, 2, "before", "http://a.neverssl.com/online/"], [8.5, 2, "committed", "http://a.neverssl.com/online/"],
   ],
+  "a page that leads on after a slow change to HTTPS": [
+    [0, 1, "before", "http://youtu.be/a"], [0.1, 1, "error", "http://youtu.be/a"],
+    [0.1, 1, "before", "https://youtu.be/a"], [2, 1, "before", "https://www.youtube.com/a"],
+    [2, 1, "committed", "https://www.youtube.com/a"],
+    [3.7, 1, "error", "https://www.youtube.com/a"], [3.7, 1, "before", "https://www.youtube.com/a?theme"],
+  ],
   "a host that does not exist": [
     [0, 1, "before", "http://nope.invalid/"], [0.5, 2, "before", "http://nope.invalid/"],
     [5, 1, "error", "http://nope.invalid/"], [5, 1, "before", "http://nope.invalid/"],
