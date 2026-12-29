@@ -580,6 +580,73 @@ final class FinickyConfigParserTests: XCTestCase {
         }
     }
 
+    func testTypeOnlyImportsAreIgnored() {
+        let result = makeParser().parse(#"""
+        import type { FinickyConfig } from "/Applications/Finicky.app/Contents/Resources/finicky.d.ts";
+        export default {
+          defaultBrowser: "Safari",
+          handlers: [{ match: "a.example/*", browser: "Safari" }]
+        } satisfies FinickyConfig;
+        """#)
+
+        XCTAssertEqual(result.rules.count, 1, result.warningMessages.joined(separator: "\n"))
+        XCTAssertTrue(result.handlerPipelineIsComplete)
+    }
+
+    /// The app parses on a secondary thread, whose stack is 512 KB.
+    func testDeeplyNestedConfigurationsReportAnErrorInsteadOfCrashing() throws {
+        func config(_ match: String, preamble: String = "") -> String {
+            preamble + "\nexport default { defaultBrowser: \"Safari\", handlers: [{ match: "
+                + match + ", browser: \"Safari\" }] };"
+        }
+        let terms = { (term: String, separator: String, count: Int) in
+            Array(repeating: term, count: count).joined(separator: separator)
+        }
+        let chain = (1...3000).map { "const a\($0) = a\($0 - 1) + \"a\";" }.joined(separator: "\n")
+        let tooDeep = [
+            config(terms("\"a\"", " + ", 5000)),
+            config("(url) => " + terms("url.host === \"a\"", " || ", 5000)),
+            config(String(repeating: "[", count: 3000) + String(repeating: "]", count: 3000)),
+            config("a3000", preamble: "const a0 = \"a\";\n" + chain),
+        ]
+        let statements = String(repeating: "if (url.host === \"a\") return true; ", count: 3000)
+        let branches = String(repeating: "if (url.host === \"a\") {} ", count: 60)
+
+        let results = onSecondaryThread {
+            (tooDeep + [
+                config("(url) => { \(statements)return false; }"),
+                config("(url) => { \(branches)return false; }"),
+                config("(url) => " + terms("url.host === \"a\"", " || ", 200)),
+            ]).map { self.makeParser().parse($0) }
+        }
+
+        for result in results.prefix(tooDeep.count) {
+            XCTAssertTrue(result.rules.isEmpty)
+            XCTAssertTrue(
+                result.warningMessages.contains { $0.contains("too deeply") },
+                result.warningMessages.joined(separator: "\n"))
+        }
+        for result in results.dropFirst(tooDeep.count).prefix(2) {
+            XCTAssertTrue(result.rules.isEmpty)
+            XCTAssertTrue(result.warningMessages.contains { $0.contains("cannot be translated") })
+        }
+        XCTAssertFalse(try XCTUnwrap(results.last).rules.isEmpty)
+    }
+
+    private func onSecondaryThread<T>(_ work: @escaping () -> T) -> T {
+        nonisolated(unsafe) var value: T?
+        nonisolated(unsafe) let work = work
+        let finished = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            value = work()
+            finished.signal()
+        }
+        thread.stackSize = 512 * 1024
+        thread.start()
+        finished.wait()
+        return value!
+    }
+
     func testUnresolvedOptionsDoNotRejectTheConfiguration() {
         for options in [#"{ hideIcon: flags.hide }"#, #"{ urlShorteners: flags.hosts }"#, "flags.options"] {
             let result = makeParser().parse(#"""
@@ -593,19 +660,6 @@ final class FinickyConfigParserTests: XCTestCase {
 
             XCTAssertEqual(result.rules.count, 1, result.warningMessages.joined(separator: "\n"))
         }
-    }
-
-    func testTypeOnlyImportsAreIgnored() {
-        let result = makeParser().parse(#"""
-        import type { FinickyConfig } from "/Applications/Finicky.app/Contents/Resources/finicky.d.ts";
-        export default {
-          defaultBrowser: "Safari",
-          handlers: [{ match: "a.example/*", browser: "Safari" }]
-        } satisfies FinickyConfig;
-        """#)
-
-        XCTAssertEqual(result.rules.count, 1, result.warningMessages.joined(separator: "\n"))
-        XCTAssertTrue(result.handlerPipelineIsComplete)
     }
 
     private func makeParser() -> FinickyConfigParser {

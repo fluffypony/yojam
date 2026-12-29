@@ -460,6 +460,28 @@ final class ChoosyConfigParserTests: XCTestCase {
             sourceApp: sourceApp).matched
     }
 
+    func testDeeplyNestedPredicatesAreSkippedInsteadOfCrashing() throws {
+        let predicates = [
+            String(repeating: "(", count: 100_000) + "URL == \"a\""
+                + String(repeating: ")", count: 100_000),
+            String(repeating: "NOT ", count: 100_000) + "URL == \"a\"",
+        ]
+
+        for predicate in predicates {
+            let data = try PropertyListSerialization.data(
+                fromPropertyList: [behaviour(title: "Deep", predicate: predicate)],
+                format: .binary,
+                options: 0)
+            let result = ChoosyConfigParser.parse(
+                data: data, applicationResolver: resolveApplication)
+
+            XCTAssertTrue(result.rules.isEmpty)
+            XCTAssertTrue(
+                result.warnings.contains { $0.contains("too deeply") },
+                result.warnings.joined(separator: "\n"))
+        }
+    }
+
     private func behaviour(title: String, predicate: String) -> [String: Any] {
         [
             "title": title,

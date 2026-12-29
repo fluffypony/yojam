@@ -373,6 +373,7 @@ private final class FinickyASTCompiler {
     private var bindingDeclarationOffsets: [String: Int] = [:]
     private var declaredBindings = Set<String>()
     private var hoistedFunctions = Set<String>()
+    private var remainingPredicateSteps = 0
     private var bindingDependencySources: [String: FinickyASTNode] = [:]
     private var bindingSourcePaths: [String: [String]] = [:]
     private var invalidBindings = Set<String>()
@@ -411,6 +412,14 @@ private final class FinickyASTCompiler {
         }
 
         collectBindings(from: body)
+        guard !bindingsNestTooDeeply(in: body) else {
+            return FinickyParseResult(
+                warnings: [FinickyImportWarning(
+                    code: .invalid,
+                    message: FinickyBabelParser.tooDeeplyNestedMessage)],
+                handlerPipelineIsComplete: false,
+                rewritePipelineIsComplete: false)
+        }
         guard let configNode = findConfiguration(in: body),
               let config = objectProperties(configNode) else {
             if warnings.isEmpty {
@@ -936,6 +945,37 @@ private final class FinickyASTCompiler {
             .unsupported,
             "Finicky's dynamic URL shortener policy cannot be imported safely. Yojam will keep its current short-link settings. Review and select every imported route and rewrite manually.",
             node: node)
+    }
+
+    /// Bindings that refer to earlier bindings add their depths together when
+    /// the compiler follows them, so the syntax tree limit alone is not enough.
+    private func bindingsNestTooDeeply(in statements: [Any]) -> Bool {
+        var depths: [String: Int] = [:]
+        func depth(of node: FinickyASTNode) -> Int {
+            if nodeType(node) == "Identifier", let name = node["name"] as? String {
+                return 1 + (depths[name] ?? 0)
+            }
+            let children = node.values.flatMap { value -> [Any] in
+                value as? [Any] ?? [value]
+            }
+            var deepest = 0
+            for case let child as FinickyASTNode in children where child["type"] != nil {
+                deepest = max(deepest, depth(of: child))
+            }
+            return 1 + deepest
+        }
+        for case let statement as FinickyASTNode in statements
+        where nodeType(statement) == "VariableDeclaration" {
+            for case let declaration as FinickyASTNode
+                in statement["declarations"] as? [Any] ?? [] {
+                guard let name = (declaration["id"] as? FinickyASTNode)?["name"] as? String,
+                      let initializer = declaration["init"] as? FinickyASTNode else { continue }
+                let total = depth(of: initializer)
+                if total > FinickyBabelParser.maximumDepth { return true }
+                depths[name] = total
+            }
+        }
+        return false
     }
 
     private func collectBindings(from statements: [Any]) {
@@ -1851,6 +1891,7 @@ private final class FinickyASTCompiler {
         label: String
     ) -> [RouteMatcher] {
         let context = functionContext(function)
+        remainingPredicateSteps = FinickyBabelParser.maximumDepth
         guard let predicate = predicateExpression(function, context: context),
               var alternatives = predicateAlternatives(predicate) else {
             addWarning(
@@ -2170,6 +2211,10 @@ private final class FinickyASTCompiler {
         _ statements: [Any],
         context: FunctionContext
     ) -> PredicateExpression? {
+        // Each statement recurses, and a branch that does not return doubles
+        // the paths that follow it.
+        remainingPredicateSteps -= 1
+        guard remainingPredicateSteps >= 0 else { return nil }
         guard let firstIndex = statements.firstIndex(where: { $0 is FinickyASTNode }),
               let first = statements[firstIndex] as? FinickyASTNode else { return nil }
         let remaining = Array(statements.dropFirst(firstIndex + 1))

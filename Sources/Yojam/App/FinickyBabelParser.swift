@@ -10,6 +10,12 @@ struct FinickyBabelSyntaxError: Error, Equatable {
 }
 
 final class FinickyBabelParser {
+    /// The compiler walks the syntax tree recursively on a 512 KB thread stack.
+    /// Real configurations stay far below this depth.
+    static let maximumDepth = 256
+    static let tooDeeplyNestedMessage =
+        "The Finicky configuration nests expressions too deeply for Yojam to import."
+
     private let parserSourceProvider: () throws -> String
 
     init(parserSourceProvider: (() throws -> String)? = nil) {
@@ -82,6 +88,28 @@ final class FinickyBabelParser {
         if let capturedException {
             throw Self.syntaxError(from: capturedException)
         }
+        // Measure in JavaScript, without recursion, before the tree reaches
+        // the recursive bridge to Swift.
+        context.evaluateScript("""
+            function tooDeep(root, limit) {
+                var pending = [[root, 0]];
+                while (pending.length) {
+                    var entry = pending.pop();
+                    if (entry[1] > limit) return true;
+                    for (var key in entry[0]) {
+                        var child = entry[0][key];
+                        if (child && typeof child === "object") {
+                            pending.push([child, entry[1] + (child.type ? 1 : 0)]);
+                        }
+                    }
+                }
+                return false;
+            }
+            """)
+        if context.objectForKeyedSubscript("tooDeep")?
+            .call(withArguments: [value, Self.maximumDepth])?.toBool() != false {
+            throw Self.tooDeeplyNested
+        }
         guard let root = value.toObject() as? FinickyASTNode else {
             throw FinickyBabelSyntaxError(
                 message: "Babel returned an invalid syntax tree.",
@@ -122,10 +150,16 @@ final class FinickyBabelParser {
         )
     }
 
+    private static var tooDeeplyNested: FinickyBabelSyntaxError {
+        FinickyBabelSyntaxError(message: tooDeeplyNestedMessage, line: nil, column: nil)
+    }
+
     private static func syntaxError(from value: JSValue) -> FinickyBabelSyntaxError {
         let message = value.objectForKeyedSubscript("message")?.toString()
             ?? value.toString()
             ?? "The Finicky configuration has invalid syntax."
+        // Babel itself recurses, and JavaScriptCore stops it before the stack ends.
+        if message.contains("Maximum call stack") { return tooDeeplyNested }
         let location = value.objectForKeyedSubscript("loc")
         let line = location?.objectForKeyedSubscript("line")?.toInt32()
         let zeroBasedColumn = location?.objectForKeyedSubscript("column")?.toInt32()

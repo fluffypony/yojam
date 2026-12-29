@@ -552,6 +552,7 @@ private extension ChoosyConfigParser {
     struct PredicateParser {
         private let tokens: [PredicateToken]
         private var index = 0
+        private var depth = 0
 
         init(_ source: String) throws {
             var lexer = PredicateLexer(source)
@@ -593,6 +594,12 @@ private extension ChoosyConfigParser {
         }
 
         private mutating func parseUnary() throws -> PredicateExpression {
+            // NOT and parentheses recurse, here and in the compiler.
+            depth += 1
+            defer { depth -= 1 }
+            guard depth <= 64 else {
+                throw PredicateFailure(reason: "the predicate nests too deeply.")
+            }
             if current == .not {
                 advance()
                 return .not(try parseUnary())
