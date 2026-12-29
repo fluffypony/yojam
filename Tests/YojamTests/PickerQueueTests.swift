@@ -36,13 +36,15 @@ final class PickerQueueTests: XCTestCase {
 
     func testTheSameLinkWithOtherOptionsIsAnotherRequest() throws {
         func key(_ options: String) throws -> String {
-            let command = "yojam://route?url=https%3A%2F%2Fa.example&pick=1\(options)"
+            let command = "yojam://route?url=https%3A%2F%2Fa.example\(options)"
             guard case .route(let link) = YojamCommand.parse(URL(string: command)!) else {
                 throw URLError(.badURL)
             }
             return AppDelegate.routingDeduplicationKey(url: link.url, request: link)
         }
-        let options = ["", "&container=Work", "&container=Home", "&private=1", "&browser=com.apple.Safari"]
+        let options = [
+            "", "&pick=1", "&container=Work", "&container=Home", "&private=1", "&browser=com.apple.Safari"
+        ]
         XCTAssertEqual(try Set(options.map(key)).count, options.count)
         XCTAssertEqual(try key("&container=Work"), try key("&container=Work"))
     }

@@ -695,6 +695,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             request.forcedBrowserBundleId.map { "browser:\($0)" },
             request.metadata["container"].map { "container:\($0)" },
             request.forcePrivateWindow ? "private" : nil,
+            request.forcePicker ? "picker" : nil,
             request.origin == .authenticationSession
                 ? request.metadata[AuthenticationSessionHandler.requestIDMetadataKey]
                     .map { "authentication-session:\($0)" }
