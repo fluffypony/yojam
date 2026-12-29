@@ -107,7 +107,16 @@ struct IntegrationsTab: View {
         }
     }
 
-    /// Deep link to System Settings > Privacy & Security > Extensions > Sharing.
+    /// macOS 15 moved the extension switches. The deep link below leads to both.
+    private var sharingExtensionsLocation: String {
+        if #available(macOS 15, *) {
+            "General > Login Items & Extensions > Sharing"
+        } else {
+            "Privacy & Security > Extensions > Sharing"
+        }
+    }
+
+    /// Deep link to the Sharing extensions in System Settings.
     /// The `?Sharing` anchor works on macOS 14+; if it doesn't resolve the
     /// general Extensions pane is a safe fallback.
     private func openSharingExtensionsSettings() {
@@ -230,7 +239,7 @@ struct IntegrationsTab: View {
                     name: "Share Extension",
                     icon: "square.and.arrow.up",
                     status: .unknown,
-                    detail: "Enable in System Settings > Privacy & Security > Extensions > Sharing",
+                    detail: "Enable in System Settings > \(sharingExtensionsLocation)",
                     helpText: HelpText.Integrations.shareExtension,
                     action: ("Open Settings", { openSharingExtensionsSettings() }),
                     isLast: false
