@@ -66,19 +66,14 @@ final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             return
         }
 
-        // Use context.open instead of NSWorkspace — sandboxed extension.
-        // NSExtensionContext isn't Sendable but open's completion is @Sendable in
-        // macOS 26 SDK; this completion is dispatched on the main thread at runtime.
-        nonisolated(unsafe) let ctx = context
-        context.open(yojamURL) { success in
-            let response = NSExtensionItem()
-            if success {
-                response.userInfo = [SFExtensionMessageKey: ["ok": true]]
-            } else {
-                response.userInfo = [SFExtensionMessageKey: ["ok": false, "error": "Failed to open URL"]]
-            }
-            ctx.completeRequest(returningItems: [response])
+        // The sandbox allows this. NSExtensionContext.open always fails in Safari.
+        guard NSWorkspace.shared.open(yojamURL) else {
+            sendError(context, message: "Failed to open URL")
+            return
         }
+        let response = NSExtensionItem()
+        response.userInfo = [SFExtensionMessageKey: ["ok": true]]
+        context.completeRequest(returningItems: [response])
     }
 
     private func handlePreview(message: [String: Any], context: NSExtensionContext) {
