@@ -422,6 +422,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard authenticationSessionIsActive(for: request) else { return }
         let config = routingConfigurationBuilder.build()
         let decision = RoutingService.decide(request: request, configuration: config)
+        let elapsed = Int(Date().timeIntervalSince(request.receivedAt) * 1000)
+        YojamLogger.shared.log("Routed a link \(elapsed) ms after it arrived")
         executeRouteDecision(decision, request: request)
     }
 
