@@ -62,6 +62,9 @@ struct PickerContentView: View {
                 Text(url.absoluteString)
                     .foregroundStyle(.secondary)
                     .truncationMode(.middle)
+                ThemeIconButton(systemName: "doc.on.doc", help: HelpText.Picker.copyURL, action: onCopy)
+                    .accessibilityLabel("Copy URL")
+                    .fixedSize()
                 if !queue.waiting.isEmpty {
                     Text("+\(queue.waiting.count) more")
                         .fontWeight(.medium)

@@ -189,6 +189,8 @@ Shift also acts as a one-off escape hatch in the other modes: it skips matching 
 | Cmd+C | Copy URL to clipboard |
 | Esc | Skip this link |
 
+Click the copy button next to the URL or press Cmd+C to copy the current link without opening a browser.
+
 Any additional links received while the picker is open are held in a queue, and the number of links is displayed in the picker. Pressing Esc will dismiss the current link and bring up the next one. However, if you click somewhere else or switch to another app, all links are discarded, including any that are queued.
 
 ## Rules
