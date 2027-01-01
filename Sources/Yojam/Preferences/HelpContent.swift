@@ -115,6 +115,8 @@ enum HelpText {
 
     // MARK: - Picker
     enum Picker {
+        static let copyURL = "Copy URL (⌘C)"
+
         static func hoverHint(browserName: String, index: Int) -> String {
             if index < 9 {
                 return "Open in \(browserName), press \(index + 1) or Return"
